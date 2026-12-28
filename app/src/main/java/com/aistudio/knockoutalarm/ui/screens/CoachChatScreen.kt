@@ -282,7 +282,7 @@ fun CoachChatScreen(
                                             chatMessages.add(GeminiCoachService.ChatMessage("user", prompt))
                                             isThinking = true
                                             coroutineScope.launch {
-                                                val reply = GeminiCoachService.sendChatMessage(chatMessages.toList(), prompt)
+                                                val reply = GeminiCoachService.sendChatMessage(chatMessages.dropLast(1), prompt)
                                                 chatMessages.add(GeminiCoachService.ChatMessage("model", reply))
                                                 isThinking = false
                                                 listState.animateScrollToItem(chatMessages.size - 1)
@@ -302,7 +302,7 @@ fun CoachChatScreen(
                                         chatMessages.add(GeminiCoachService.ChatMessage("user", prompt))
                                         isThinking = true
                                         coroutineScope.launch {
-                                            val reply = GeminiCoachService.sendChatMessage(chatMessages.toList(), prompt)
+                                            val reply = GeminiCoachService.sendChatMessage(chatMessages.dropLast(1), prompt)
                                             chatMessages.add(GeminiCoachService.ChatMessage("model", reply))
                                             isThinking = false
                                             listState.animateScrollToItem(chatMessages.size - 1)

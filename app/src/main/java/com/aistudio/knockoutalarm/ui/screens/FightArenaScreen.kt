@@ -159,6 +159,7 @@ fun FightArenaScreen(
 
     // Pre-fight countdown state
     var isFightActive by remember { mutableStateOf(false) }
+    var isRoundFinished by remember { mutableStateOf(false) }
     var countdownValue by remember { mutableIntStateOf(3) }
     var isUserPositioned by remember { mutableStateOf(false) }
 
@@ -190,7 +191,7 @@ fun FightArenaScreen(
     }
 
     fun registerChallengeRep(arm: PunchArm?, velocity: Float) {
-        if (!isFightActive) return
+        if (!isFightActive || isRoundFinished) return
 
         completedPunches++
         if (arm == PunchArm.LEFT) {
@@ -235,6 +236,7 @@ fun FightArenaScreen(
 
         // Check victory condition
         if (completedPunches >= targetPunches) {
+            isRoundFinished = true
             val totalDurationMs = System.currentTimeMillis() - fightStartTimeMs.longValue
             val totalSeconds = (totalDurationMs / 1000f).coerceAtLeast(1f)
             val cadence = completedPunches / totalSeconds
@@ -335,6 +337,8 @@ fun FightArenaScreen(
     }
 
     fun abortChallenge() {
+        if (isRoundFinished) return
+        isRoundFinished = true
         val totalDurationMs = System.currentTimeMillis() - fightStartTimeMs.longValue
         val totalSeconds = (totalDurationMs / 1000f).coerceAtLeast(1f)
         val cadence = completedPunches / totalSeconds

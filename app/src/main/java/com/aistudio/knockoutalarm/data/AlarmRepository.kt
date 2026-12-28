@@ -1,7 +1,6 @@
 package com.aistudio.knockoutalarm.data
 
 import android.content.Context
-import androidx.room.Room
 import com.aistudio.knockoutalarm.model.Alarm
 import com.aistudio.knockoutalarm.model.AlarmSession
 import com.aistudio.knockoutalarm.model.Difficulty
@@ -10,6 +9,7 @@ import com.aistudio.knockoutalarm.model.StakeStatus
 import com.aistudio.knockoutalarm.model.UserStats
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -17,18 +17,7 @@ import kotlin.math.max
 
 class AlarmRepository(context: Context) {
 
-    private val db = Room.databaseBuilder(
-        context.applicationContext,
-        KnockoutDatabase::class.java,
-        "knockout_alarm.db"
-    )
-        .addMigrations(
-            KnockoutDatabase.MIGRATION_1_2,
-            KnockoutDatabase.MIGRATION_2_3,
-            KnockoutDatabase.MIGRATION_3_4
-        )
-        .fallbackToDestructiveMigration(dropAllTables = true)
-        .build()
+    private val db = KnockoutDatabase.getInstance(context)
 
     private val alarmDao = db.alarmDao()
     private val sessionDao = db.alarmSessionDao()
@@ -176,24 +165,21 @@ class AlarmRepository(context: Context) {
     }
 
     suspend fun seedInitialDataIfEmpty() {
-        val existing = alarmDao.getAlarmById(1L)
-        if (existing == null) {
+        // Stats row marks initialization, so deleting all alarms does not recreate one.
+        if (statsDao.getUserStats() != null) return
+        if (alarmsFlow.first().isEmpty()) {
             val defaultAlarm = Alarm(
                 label = "Morning Bout",
                 hour = 7,
                 minute = 0,
-                enabled = true,
+                enabled = false,
                 repeatDays = setOf(1, 2, 3, 4, 5),
                 punchTarget = 30,
                 difficulty = Difficulty.NORMAL,
                 soundId = "SIREN"
             )
             alarmDao.insertAlarm(AlarmEntity.fromDomain(defaultAlarm))
-
-            val initialStats = statsDao.getUserStats()
-            if (initialStats == null) {
-                statsDao.insertOrUpdate(UserStatsEntity.fromDomain(UserStats(id = 1L)))
-            }
         }
+        statsDao.insertOrUpdate(UserStatsEntity.fromDomain(UserStats(id = 1L)))
     }
 }

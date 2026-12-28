@@ -105,6 +105,7 @@ import com.aistudio.knockoutalarm.ui.components.AwakeRecheckBanner
 import com.aistudio.knockoutalarm.ui.components.GraceCountdownBanner
 import com.aistudio.knockoutalarm.ui.components.TestAlarmBottomSheet
 import com.aistudio.knockoutalarm.vision.CalibrationProfile
+import com.example.BuildConfig
 import com.example.ui.theme.ArenaBackground
 import com.example.ui.theme.ArenaSurface
 import com.example.ui.theme.ArenaSurfaceElevated
@@ -377,7 +378,7 @@ fun HomeScreen(
                                         else BoxingCardBorder,
                                         RoundedCornerShape(10.dp)
                                     )
-                                    .clickable(onClick = onToggleDevTier)
+                                    .clickable(enabled = BuildConfig.DEBUG, onClick = onToggleDevTier)
                                     .padding(horizontal = 10.dp, vertical = 8.dp)
                                     .testTag("subscription_tier_chip"),
                                 contentAlignment = Alignment.Center
