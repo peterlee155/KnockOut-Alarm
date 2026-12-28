@@ -12,11 +12,14 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -52,6 +55,7 @@ import com.aistudio.knockoutalarm.model.ChallengeMode
 import com.aistudio.knockoutalarm.ui.components.CameraXPreview
 import com.aistudio.knockoutalarm.ui.components.CountdownOverlay
 import com.aistudio.knockoutalarm.ui.components.FightHUD
+import com.aistudio.knockoutalarm.ui.components.EmergencyStopButton
 import com.aistudio.knockoutalarm.ui.components.SkeletonOverlay
 import com.aistudio.knockoutalarm.ui.components.SparringSimulatorBar
 import com.aistudio.knockoutalarm.vision.CalibrationProfile
@@ -65,6 +69,7 @@ import com.aistudio.knockoutalarm.vision.PushUpDetectionConfig
 import com.aistudio.knockoutalarm.vision.PushUpDetector
 import com.aistudio.knockoutalarm.vision.PushUpState
 import com.aistudio.knockoutalarm.vision.SyntheticPoseGenerator
+import com.example.BuildConfig
 import com.example.ui.theme.ArenaBackground
 import com.example.ui.theme.BoxingRed
 import com.example.ui.theme.ChampionshipGold
@@ -329,6 +334,27 @@ fun FightArenaScreen(
         }
     }
 
+    fun abortChallenge() {
+        val totalDurationMs = System.currentTimeMillis() - fightStartTimeMs.longValue
+        val totalSeconds = (totalDurationMs / 1000f).coerceAtLeast(1f)
+        val cadence = completedPunches / totalSeconds
+
+        AlarmRingingService.instance?.stopAlarmAndService()
+        fallbackAudioEngine.stopAlarm()
+
+        onFightCompleted(
+            targetPunches,
+            completedPunches,
+            leftPunches,
+            rightPunches,
+            totalDurationMs,
+            lastVelocity,
+            cadence,
+            true
+        )
+        onEmergencyStop()
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -345,17 +371,20 @@ fun FightArenaScreen(
                 },
                 modifier = Modifier.fillMaxSize()
             )
-        } else {
+        } else if (!isFightActive) {
             // Permission Fallback UI
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 72.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
-                Spacer(modifier = Modifier.height(140.dp))
                 Text(
-                    text = "CAMERA ACCESS REQUIRED",
+                    text = "Camera access required",
+                    textAlign = TextAlign.Center,
                     fontFamily = com.example.ui.theme.DisplayFontFamily,
                     color = BoxingRed,
                     fontSize = 24.sp,
@@ -392,41 +421,22 @@ fun FightArenaScreen(
         }
 
         // Skeleton Bone Overlay
-        SkeletonOverlay(
+        if (hasCameraPermission) SkeletonOverlay(
             poseFrame = currentPoseFrame,
             leftArmState = leftArmState,
             rightArmState = rightArmState,
             modifier = Modifier.fillMaxSize()
         )
 
-        // Fight HUD (Punch Counter, Progress, Emergency Stop, Safety Warning)
-        FightHUD(
+        // Keep the camera setup/countdown uncluttered; show telemetry after start.
+        if (isFightActive) FightHUD(
             completedPunches = completedPunches,
             targetPunches = targetPunches,
             recentPunchArm = recentPunchArm,
             punchPulseTrigger = punchPulseTrigger,
             lastVelocity = lastVelocity,
             poseQuality = currentPoseQuality,
-            onEmergencyStop = {
-                val totalDurationMs = System.currentTimeMillis() - fightStartTimeMs.longValue
-                val totalSeconds = (totalDurationMs / 1000f).coerceAtLeast(1f)
-                val cadence = completedPunches / totalSeconds
-
-                AlarmRingingService.instance?.stopAlarmAndService()
-                fallbackAudioEngine.stopAlarm()
-
-                onFightCompleted(
-                    targetPunches,
-                    completedPunches,
-                    leftPunches,
-                    rightPunches,
-                    totalDurationMs,
-                    lastVelocity,
-                    cadence,
-                    true
-                )
-                onEmergencyStop()
-            },
+            onEmergencyStop = ::abortChallenge,
             practiceFocus = if (alarm.challengeMode == ChallengeMode.PUNCHES) {
                 remember { PracticeFocus.getFocusForDate() }
             } else null,
@@ -453,7 +463,7 @@ fun FightArenaScreen(
         )
 
         // Pre-Fight Countdown Overlay (shown before fight begins)
-        if (!isFightActive) {
+        if (hasCameraPermission && !isFightActive) {
             CountdownOverlay(
                 isReady = isUserPositioned,
                 countdownValue = countdownValue,
@@ -471,8 +481,29 @@ fun FightArenaScreen(
             )
         }
 
-        // Sparring Simulator Tools (Floating tool bar for live emulator & unit testing)
-        SparringSimulatorBar(
+        if (hasCameraPermission && !isFightActive) {
+            Button(
+                onClick = { useFrontCamera = !useFrontCamera },
+                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.Black.copy(alpha = 0.72f)),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text("Switch camera", fontFamily = com.example.ui.theme.BodyFontFamily)
+            }
+        }
+
+        // Keep the emergency action available even before pose detection is ready.
+        if (!isFightActive) {
+            EmergencyStopButton(
+                onEmergencyStopConfirmed = ::abortChallenge,
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .navigationBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp)
+            )
+        }
+
+        // Debug-only simulator: production wake-ups use actual camera detection.
+        if (BuildConfig.DEBUG) SparringSimulatorBar(
             challengeMode = alarm.challengeMode,
             onTriggerLeftJab = {
                 if (!isFightActive) {
