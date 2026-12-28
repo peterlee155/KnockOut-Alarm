@@ -7,13 +7,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import com.aistudio.knockoutalarm.vision.PoseFrame
 import com.aistudio.knockoutalarm.vision.PoseLandmarkType
-import com.aistudio.knockoutalarm.vision.PunchArm
 import com.aistudio.knockoutalarm.vision.PunchState
 import com.example.ui.theme.BoxingGreen
 import com.example.ui.theme.BoxingRed
 import com.example.ui.theme.ChampionshipGold
+import com.example.ui.theme.ElectricCyan
+import kotlin.math.max
 
 @Composable
 fun SkeletonOverlay(
@@ -27,14 +29,23 @@ fun SkeletonOverlay(
 
         val w = size.width
         val h = size.height
+        val srcW = poseFrame.sourceWidth.toFloat()
+        val srcH = poseFrame.sourceHeight.toFloat()
+
+        val (scaledW, scaledH, offsetX, offsetY) = if (srcW > 0f && srcH > 0f) {
+            val scale = max(w / srcW, h / srcH)
+            val sw = srcW * scale
+            val sh = srcH * scale
+            Quadruple(sw, sh, (w - sw) / 2f, (h - sh) / 2f)
+        } else {
+            Quadruple(w, h, 0f, 0f)
+        }
 
         fun pt(type: PoseLandmarkType): Offset? {
             val point = poseFrame.get(type) ?: return null
-            if (point.confidence < 0.35f) return null
-            // Mirror X for front camera selfie orientation
-            val mirroredX = (1f - point.x) * w
-            val y = point.y * h
-            return Offset(mirroredX, y)
+            if (point.confidence < 0.30f) return null
+            val normX = if (poseFrame.isFrontCamera) (1f - point.x) else point.x
+            return Offset(offsetX + normX * scaledW, offsetY + point.y * scaledH)
         }
 
         val nose = pt(PoseLandmarkType.NOSE)
@@ -47,61 +58,77 @@ fun SkeletonOverlay(
         val lh = pt(PoseLandmarkType.LEFT_HIP)
         val rh = pt(PoseLandmarkType.RIGHT_HIP)
 
-        val baseBoneColor = Color.White.copy(alpha = 0.5f)
-        val boneStrokeWidth = 8f
+        val baseBoneColor = Color.White.copy(alpha = 0.50f)
 
-        fun drawBone(p1: Offset?, p2: Offset?, color: Color = baseBoneColor) {
+        fun drawBoneGlow(p1: Offset?, p2: Offset?, color: Color, width: Float = 8f) {
             if (p1 != null && p2 != null) {
-                drawLine(
-                    color = color,
-                    start = p1,
-                    end = p2,
-                    strokeWidth = boneStrokeWidth,
-                    cap = StrokeCap.Round
-                )
+                drawLine(color = color.copy(alpha = 0.25f), start = p1, end = p2, strokeWidth = width + 10f, cap = StrokeCap.Round)
+                drawLine(color = color, start = p1, end = p2, strokeWidth = width, cap = StrokeCap.Round)
             }
         }
 
-        // Color bones by arm strike state
         val leftArmColor = when (leftArmState) {
-            PunchState.PEAK -> ChampionshipGold
-            PunchState.EXTENDING, PunchState.RETRACTING -> BoxingRed
-            PunchState.PUNCH_REGISTERED -> ChampionshipGold
-            else -> BoxingGreen.copy(alpha = 0.8f)
+            PunchState.PEAK, PunchState.PUNCH_REGISTERED -> ChampionshipGold
+            PunchState.EXTENDING, PunchState.RETRACTING -> ElectricCyan
+            else -> BoxingGreen.copy(alpha = 0.88f)
         }
 
         val rightArmColor = when (rightArmState) {
-            PunchState.PEAK -> ChampionshipGold
+            PunchState.PEAK, PunchState.PUNCH_REGISTERED -> ChampionshipGold
             PunchState.EXTENDING, PunchState.RETRACTING -> BoxingRed
-            PunchState.PUNCH_REGISTERED -> ChampionshipGold
-            else -> BoxingGreen.copy(alpha = 0.8f)
+            else -> BoxingGreen.copy(alpha = 0.88f)
         }
 
         // Torso & Head bones
-        drawBone(ls, rs, baseBoneColor)
-        drawBone(ls, lh, baseBoneColor.copy(alpha = 0.4f))
-        drawBone(rs, rh, baseBoneColor.copy(alpha = 0.4f))
-        drawBone(lh, rh, baseBoneColor.copy(alpha = 0.4f))
-        if (ls != null && rs != null && nose != null) {
+        drawBoneGlow(ls, rs, baseBoneColor, 6f)
+        drawBoneGlow(ls, lh, baseBoneColor.copy(alpha = 0.35f), 5f)
+        drawBoneGlow(rs, rh, baseBoneColor.copy(alpha = 0.35f), 5f)
+        drawBoneGlow(lh, rh, baseBoneColor.copy(alpha = 0.35f), 5f)
+        if (ls != null && rs != null) {
             val neck = Offset((ls.x + rs.x) / 2f, (ls.y + rs.y) / 2f)
-            drawBone(nose, neck, baseBoneColor)
+            nose?.let { drawBoneGlow(it, neck, baseBoneColor.copy(alpha = 0.45f), 5f) }
+            if (lh != null && rh != null) {
+                val midHip = Offset((lh.x + rh.x) / 2f, (lh.y + rh.y) / 2f)
+                drawLine(color = Color.White.copy(alpha = 0.16f), start = neck, end = midHip, strokeWidth = 4f, cap = StrokeCap.Round)
+            }
         }
 
-        // Left Arm bones
-        drawBone(ls, le, leftArmColor)
-        drawBone(le, lw, leftArmColor)
+        // Left & Right Arm bones with glow
+        drawBoneGlow(ls, le, leftArmColor, 9f)
+        drawBoneGlow(le, lw, leftArmColor, 9f)
+        drawBoneGlow(rs, re, rightArmColor, 9f)
+        drawBoneGlow(re, rw, rightArmColor, 9f)
 
-        // Right Arm bones
-        drawBone(rs, re, rightArmColor)
-        drawBone(re, rw, rightArmColor)
-
-        // Joint points
+        // Core joints
         listOfNotNull(nose, ls, rs, lh, rh).forEach {
-            drawCircle(color = Color.White, radius = 7f, center = it)
+            drawCircle(color = Color.White.copy(alpha = 0.9f), radius = 6.5f, center = it)
         }
-        le?.let { drawCircle(color = leftArmColor, radius = 9f, center = it) }
-        lw?.let { drawCircle(color = leftArmColor, radius = 12f, center = it) }
-        re?.let { drawCircle(color = rightArmColor, radius = 9f, center = it) }
-        rw?.let { drawCircle(color = rightArmColor, radius = 12f, center = it) }
+        // Active joints with halos
+        le?.let {
+            drawCircle(color = leftArmColor.copy(alpha = 0.28f), radius = 16f, center = it)
+            drawCircle(color = leftArmColor, radius = 8.5f, center = it)
+        }
+        lw?.let {
+            val peak = leftArmState == PunchState.PEAK || leftArmState == PunchState.PUNCH_REGISTERED
+            drawCircle(color = leftArmColor.copy(alpha = if (peak) 0.45f else 0.26f), radius = if (peak) 26f else 18f, center = it)
+            if (peak) {
+                drawCircle(color = ChampionshipGold, radius = 30f, center = it, style = Stroke(width = 3f))
+            }
+            drawCircle(color = leftArmColor, radius = 11f, center = it)
+        }
+        re?.let {
+            drawCircle(color = rightArmColor.copy(alpha = 0.28f), radius = 16f, center = it)
+            drawCircle(color = rightArmColor, radius = 8.5f, center = it)
+        }
+        rw?.let {
+            val peak = rightArmState == PunchState.PEAK || rightArmState == PunchState.PUNCH_REGISTERED
+            drawCircle(color = rightArmColor.copy(alpha = if (peak) 0.45f else 0.26f), radius = if (peak) 26f else 18f, center = it)
+            if (peak) {
+                drawCircle(color = ChampionshipGold, radius = 30f, center = it, style = Stroke(width = 3f))
+            }
+            drawCircle(color = rightArmColor, radius = 11f, center = it)
+        }
     }
 }
+
+private data class Quadruple(val a: Float, val b: Float, val c: Float, val d: Float)

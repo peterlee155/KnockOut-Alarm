@@ -45,18 +45,25 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.aistudio.knockoutalarm.alarm.AlarmRingingService
 import com.aistudio.knockoutalarm.audio.AlarmAudioEngine
+import com.aistudio.knockoutalarm.domain.ComboCalloutEngine
+import com.aistudio.knockoutalarm.domain.PracticeFocus
 import com.aistudio.knockoutalarm.model.Alarm
+import com.aistudio.knockoutalarm.model.ChallengeMode
 import com.aistudio.knockoutalarm.ui.components.CameraXPreview
 import com.aistudio.knockoutalarm.ui.components.CountdownOverlay
 import com.aistudio.knockoutalarm.ui.components.FightHUD
 import com.aistudio.knockoutalarm.ui.components.SkeletonOverlay
 import com.aistudio.knockoutalarm.ui.components.SparringSimulatorBar
+import com.aistudio.knockoutalarm.vision.CalibrationProfile
 import com.aistudio.knockoutalarm.vision.PoseFrame
 import com.aistudio.knockoutalarm.vision.PoseQuality
 import com.aistudio.knockoutalarm.vision.PunchArm
 import com.aistudio.knockoutalarm.vision.PunchDetectionConfig
 import com.aistudio.knockoutalarm.vision.PunchDetector
 import com.aistudio.knockoutalarm.vision.PunchState
+import com.aistudio.knockoutalarm.vision.PushUpDetectionConfig
+import com.aistudio.knockoutalarm.vision.PushUpDetector
+import com.aistudio.knockoutalarm.vision.PushUpState
 import com.aistudio.knockoutalarm.vision.SyntheticPoseGenerator
 import com.example.ui.theme.ArenaBackground
 import com.example.ui.theme.BoxingRed
@@ -67,6 +74,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun FightArenaScreen(
     alarm: Alarm,
+    calibrationProfile: CalibrationProfile = CalibrationProfile(),
     onFightCompleted: (
         targetPunches: Int,
         completedPunches: Int,
@@ -86,14 +94,16 @@ fun FightArenaScreen(
     // Standalone fallback audio engine if service is not active
     val fallbackAudioEngine = remember { AlarmAudioEngine(context) }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(alarm.soundId) {
         if (AlarmRingingService.instance == null) {
-            fallbackAudioEngine.startAlarm()
+            fallbackAudioEngine.startAlarm(alarm.soundId)
         }
         onDispose {
             fallbackAudioEngine.release()
         }
     }
+
+    var useFrontCamera by remember { mutableStateOf(true) }
 
     // Camera permission state
     var hasCameraPermission by remember {
@@ -117,10 +127,15 @@ fun FightArenaScreen(
         }
     }
 
-    // Vision detector configured for selected difficulty
-    val detector = remember(alarm.difficulty) {
-        PunchDetector(PunchDetectionConfig.forDifficulty(alarm.difficulty))
+    // Vision detectors configured for selected difficulty + personal calibration profile
+    val detector = remember(alarm.difficulty, calibrationProfile) {
+        PunchDetector(PunchDetectionConfig.forCalibration(alarm.difficulty, calibrationProfile))
     }
+    val pushUpDetector = remember(alarm.difficulty) {
+        PushUpDetector(PushUpDetectionConfig.forDifficulty(alarm.difficulty))
+    }
+    val comboEngine = remember { ComboCalloutEngine() }
+    var comboProgress by remember { mutableStateOf(comboEngine.currentState()) }
 
     // Fight challenge state
     val targetPunches = alarm.punchTarget
@@ -133,6 +148,8 @@ fun FightArenaScreen(
     var currentPoseQuality by remember { mutableStateOf(PoseQuality.GOOD) }
     var leftArmState by remember { mutableStateOf(PunchState.GUARD) }
     var rightArmState by remember { mutableStateOf(PunchState.GUARD) }
+    var currentPushUpState by remember { mutableStateOf(PushUpState.UP_PLANK) }
+    var currentElbowAngle by remember { mutableFloatStateOf(170f) }
     var currentPoseFrame by remember { mutableStateOf<PoseFrame?>(null) }
 
     // Pre-fight countdown state
@@ -167,18 +184,25 @@ fun FightArenaScreen(
         }
     }
 
-    fun registerPunchHit(arm: PunchArm, velocity: Float) {
+    fun registerChallengeRep(arm: PunchArm?, velocity: Float) {
         if (!isFightActive) return
 
         completedPunches++
-        if (arm == PunchArm.LEFT) leftPunches++ else rightPunches++
+        if (arm == PunchArm.LEFT) {
+            leftPunches++
+        } else if (arm == PunchArm.RIGHT) {
+            rightPunches++
+        }
+        if (arm != null && alarm.comboCalloutsEnabled && alarm.challengeMode == ChallengeMode.PUNCHES) {
+            comboProgress = comboEngine.onPunch(arm)
+        }
         recentPunchArm = arm
         punchPulseTrigger = System.currentTimeMillis()
         lastVelocity = velocity
 
         triggerHapticImpact()
 
-        // Audio feedback: punch impact and siren ducking
+        // Audio feedback: impact and siren ducking
         val service = AlarmRingingService.instance
         if (service != null) {
             service.onPunchLanded()
@@ -189,11 +213,13 @@ fun FightArenaScreen(
         // Announcer vocal cues
         if (alarm.announcerEnabled) {
             val remaining = targetPunches - completedPunches
+            val unit = if (alarm.challengeMode == ChallengeMode.PUSH_UPS) "push-ups" else "punches"
+            val finalUnit = if (alarm.challengeMode == ChallengeMode.PUSH_UPS) "rep" else "punch"
             val cue = when (remaining) {
                 20 -> "Twenty left!"
-                10 -> "Ten more punches!"
+                10 -> "Ten more $unit!"
                 5 -> "Five more!"
-                1 -> "Final punch!"
+                1 -> "Final $finalUnit!"
                 else -> null
             }
             if (cue != null) {
@@ -233,22 +259,44 @@ fun FightArenaScreen(
     // Callback for incoming pose frames (from CameraX or simulator)
     val handlePoseFrame: (PoseFrame) -> Unit = { rawFrame ->
         currentPoseFrame = rawFrame
-        val (event, telemetry) = detector.processFrame(rawFrame)
+        if (alarm.challengeMode == ChallengeMode.PUSH_UPS) {
+            val (event, telemetry) = pushUpDetector.processFrame(rawFrame)
+            currentPoseQuality = telemetry.poseQuality
+            currentPushUpState = telemetry.state
+            currentElbowAngle = telemetry.elbowAngle
+            val mappedArmState = when (telemetry.state) {
+                PushUpState.UP_PLANK, PushUpState.COOLDOWN -> PunchState.GUARD
+                PushUpState.DESCENDING, PushUpState.ASCENDING -> PunchState.EXTENDING
+                PushUpState.BOTTOM, PushUpState.REP_REGISTERED -> PunchState.PEAK
+            }
+            leftArmState = mappedArmState
+            rightArmState = mappedArmState
+            if (telemetry.verticalVelocity > 0.05f) lastVelocity = telemetry.verticalVelocity
 
-        currentPoseQuality = telemetry.poseQuality
-        leftArmState = telemetry.leftArmState
-        rightArmState = telemetry.rightArmState
-        if (telemetry.leftWristVelocity > 0.1f) lastVelocity = telemetry.leftWristVelocity
-        if (telemetry.rightWristVelocity > 0.1f) lastVelocity = telemetry.rightWristVelocity
+            if (!isUserPositioned && telemetry.poseQuality == PoseQuality.GOOD) {
+                isUserPositioned = true
+            }
+            if (isFightActive && event != null) {
+                registerChallengeRep(arm = null, velocity = event.peakVelocity)
+            }
+        } else {
+            val (event, telemetry) = detector.processFrame(rawFrame)
 
-        // Ready detector
-        if (!isUserPositioned && telemetry.poseQuality == PoseQuality.GOOD) {
-            isUserPositioned = true
-        }
+            currentPoseQuality = telemetry.poseQuality
+            leftArmState = telemetry.leftArmState
+            rightArmState = telemetry.rightArmState
+            if (telemetry.leftWristVelocity > 0.1f) lastVelocity = telemetry.leftWristVelocity
+            if (telemetry.rightWristVelocity > 0.1f) lastVelocity = telemetry.rightWristVelocity
 
-        // Only count punches if fight has officially begun
-        if (isFightActive && event != null) {
-            registerPunchHit(event.arm, event.peakVelocity)
+            // Ready detector
+            if (!isUserPositioned && telemetry.poseQuality == PoseQuality.GOOD) {
+                isUserPositioned = true
+            }
+
+            // Only count punches if fight has officially begun
+            if (isFightActive && event != null) {
+                registerChallengeRep(event.arm, event.peakVelocity)
+            }
         }
     }
 
@@ -264,8 +312,10 @@ fun FightArenaScreen(
             delay(800L)
             countdownValue = 0 // FIGHT!
             delay(500L)
-            isFightActive = true
-            fightStartTimeMs.longValue = System.currentTimeMillis()
+            if (!isFightActive) {
+                isFightActive = true
+                fightStartTimeMs.longValue = System.currentTimeMillis()
+            }
         }
     }
 
@@ -288,6 +338,11 @@ fun FightArenaScreen(
             // Live CameraX Preview
             CameraXPreview(
                 onPoseFrame = handlePoseFrame,
+                useFrontCamera = useFrontCamera,
+                onCameraUnavailable = {
+                    // On devices/emulators without camera hardware, allow immediate sparring simulation
+                    isUserPositioned = true
+                },
                 modifier = Modifier.fillMaxSize()
             )
         } else {
@@ -298,26 +353,40 @@ fun FightArenaScreen(
                     .padding(32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Spacer(modifier = Modifier.height(100.dp))
+                Spacer(modifier = Modifier.height(140.dp))
                 Text(
                     text = "CAMERA ACCESS REQUIRED",
+                    fontFamily = com.example.ui.theme.DisplayFontFamily,
                     color = BoxingRed,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Black
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "KnockOut Alarm requires front camera access to track your boxing punches on-device. No images are saved or uploaded.",
-                    color = Color.White.copy(alpha = 0.8f),
+                    text = if (alarm.challengeMode == ChallengeMode.PUSH_UPS) {
+                        "KnockOut Alarm requires front camera access to track your push-up reps on-device. No images are saved or uploaded."
+                    } else {
+                        "KnockOut Alarm requires front camera access to track your boxing punches on-device. No images are saved or uploaded."
+                    },
+                    fontFamily = com.example.ui.theme.BodyFontFamily,
+                    color = Color.White.copy(alpha = 0.85f),
                     textAlign = TextAlign.Center,
-                    fontSize = 14.sp
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
                 )
                 Spacer(modifier = Modifier.height(24.dp))
                 Button(
                     onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                    colors = ButtonDefaults.buttonColors(containerColor = BoxingRed)
+                    colors = ButtonDefaults.buttonColors(containerColor = BoxingRed),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.height(48.dp)
                 ) {
-                    Text("GRANT CAMERA PERMISSION", fontWeight = FontWeight.Bold)
+                    Text(
+                        "GRANT CAMERA PERMISSION",
+                        fontFamily = com.example.ui.theme.BodyFontFamily,
+                        fontWeight = FontWeight.ExtraBold
+                    )
                 }
             }
         }
@@ -358,7 +427,28 @@ fun FightArenaScreen(
                 )
                 onEmergencyStop()
             },
-            practiceFocus = remember { com.aistudio.knockoutalarm.domain.PracticeFocus.getFocusForDate() },
+            practiceFocus = if (alarm.challengeMode == ChallengeMode.PUNCHES) {
+                remember { PracticeFocus.getFocusForDate() }
+            } else null,
+            challengeMode = alarm.challengeMode,
+            pushUpState = currentPushUpState,
+            elbowAngle = currentElbowAngle,
+            leftPunches = leftPunches,
+            rightPunches = rightPunches,
+            alarmLabel = alarm.displayTitle,
+            comboTitle = if (alarm.comboCalloutsEnabled && alarm.challengeMode == ChallengeMode.PUNCHES) comboProgress.combo.title else null,
+            comboPrompt = if (alarm.comboCalloutsEnabled && alarm.challengeMode == ChallengeMode.PUNCHES) comboProgress.currentPrompt else null,
+            comboCompletedCount = comboProgress.completedCombos,
+            comboStepIndex = comboProgress.stepIndex,
+            comboTotalSteps = comboProgress.combo.steps.size,
+            calibrationTag = if (alarm.challengeMode == ChallengeMode.PUNCHES) {
+                if (calibrationProfile.isCalibrated) "${calibrationProfile.sensitivityTier.displayName.uppercase()} • CALIBRATED"
+                else calibrationProfile.sensitivityTier.displayName.uppercase()
+            } else null,
+            stakeWarningLabel = if (alarm.stakeAmountCents > 0) {
+                "STAKE ${alarm.formattedStake} AT RISK • ${alarm.graceMinutes}M GRACE IF ABORTED"
+            } else null,
+            onToggleCamera = { useFrontCamera = !useFrontCamera },
             modifier = Modifier.fillMaxSize()
         )
 
@@ -367,14 +457,15 @@ fun FightArenaScreen(
             CountdownOverlay(
                 isReady = isUserPositioned,
                 countdownValue = countdownValue,
+                challengeMode = alarm.challengeMode,
                 poseQualityPrompt = when (currentPoseQuality) {
                     PoseQuality.GOOD -> "READY! STAY IN FRAME"
-                    PoseQuality.BODY_NOT_VISIBLE -> "STEP IN FRONT OF CAMERA"
+                    PoseQuality.BODY_NOT_VISIBLE -> if (alarm.challengeMode == ChallengeMode.PUSH_UPS) "SHOW ARMS & TORSO IN FRAME" else "STEP IN FRONT OF CAMERA"
                     PoseQuality.TOO_CLOSE -> "STEP BACK FROM CAMERA"
                     PoseQuality.TOO_FAR -> "STEP CLOSER TO CAMERA"
                     PoseQuality.TORSO_UNSTABLE -> "HOLD DEVICE STEADY"
                     PoseQuality.LOW_CONFIDENCE -> "ADJUST LIGHTING / ANGLE"
-                    PoseQuality.HANDS_NOT_GUARDED -> "RAISE HANDS TO CHIN"
+                    PoseQuality.HANDS_NOT_GUARDED -> if (alarm.challengeMode == ChallengeMode.PUSH_UPS) "GET INTO HIGH PLANK" else "RAISE HANDS TO CHIN"
                 },
                 modifier = Modifier.fillMaxSize()
             )
@@ -382,6 +473,7 @@ fun FightArenaScreen(
 
         // Sparring Simulator Tools (Floating tool bar for live emulator & unit testing)
         SparringSimulatorBar(
+            challengeMode = alarm.challengeMode,
             onTriggerLeftJab = {
                 if (!isFightActive) {
                     isUserPositioned = true
@@ -429,9 +521,36 @@ fun FightArenaScreen(
                 val seq = SyntheticPoseGenerator.generatePhoneShakeSequence(now)
                 runSyntheticFrames(seq)
             },
+            onTriggerSinglePushUp = {
+                if (!isFightActive) {
+                    isUserPositioned = true
+                    isFightActive = true
+                }
+                val now = System.currentTimeMillis()
+                val seq = SyntheticPoseGenerator.generatePushUpSequence(now, 650L, 16)
+                runSyntheticFrames(seq)
+            },
+            onTriggerTriplePushUp = {
+                if (!isFightActive) {
+                    isUserPositioned = true
+                    isFightActive = true
+                }
+                coroutineScope.launch {
+                    repeat(3) {
+                        val seq = SyntheticPoseGenerator.generatePushUpSequence(System.currentTimeMillis(), 520L, 12)
+                        for (f in seq) { handlePoseFrame(f); delay(22L) }
+                        delay(180L)
+                    }
+                }
+            },
+            onTriggerHoldBottom = {
+                val now = System.currentTimeMillis()
+                val seq = SyntheticPoseGenerator.generateHeldBottomPushUpSequence(now)
+                runSyntheticFrames(seq)
+            },
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 96.dp)
+                .padding(top = 120.dp)
         )
     }
 }

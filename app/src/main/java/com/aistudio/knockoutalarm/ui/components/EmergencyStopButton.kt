@@ -2,10 +2,12 @@ package com.aistudio.knockoutalarm.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,7 +35,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.BodyFontFamily
+import com.example.ui.theme.BoxingHairline
 import com.example.ui.theme.BoxingRed
+import com.example.ui.theme.MonoFontFamily
 import kotlinx.coroutines.delay
 
 @Composable
@@ -68,9 +72,14 @@ fun EmergencyStopButton(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(56.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (isPressed) BoxingRed.copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.6f))
+            .height(54.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.Black.copy(alpha = 0.65f))
+            .border(
+                1.dp,
+                if (isPressed) BoxingRed else BoxingHairline,
+                RoundedCornerShape(14.dp)
+            )
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {
@@ -83,6 +92,16 @@ fun EmergencyStopButton(
             .testTag("emergency_stop_button"),
         contentAlignment = Alignment.Center
     ) {
+        if (isPressed && animatedProgress > 0f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxWidth(animatedProgress)
+                    .fillMaxHeight()
+                    .background(BoxingRed.copy(alpha = 0.35f))
+            )
+        }
+
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 16.dp)
@@ -93,28 +112,30 @@ fun EmergencyStopButton(
                     color = BoxingRed,
                     trackColor = Color.White.copy(alpha = 0.2f),
                     strokeWidth = 3.dp,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
-                    text = "HOLD $secondsRemaining S TO ABORT",
-                    color = BoxingRed,
+                    text = "HOLD ${secondsRemaining}S TO ABORT",
+                    fontFamily = MonoFontFamily,
+                    color = Color.White,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     letterSpacing = 1.sp
                 )
             } else {
                 Icon(
                     imageVector = Icons.Default.Warning,
                     contentDescription = "Emergency Abort",
-                    tint = Color.White.copy(alpha = 0.7f),
+                    tint = Color.White.copy(alpha = 0.72f),
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "HOLD 15S FOR EMERGENCY STOP",
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = BodyFontFamily,
+                    color = Color.White.copy(alpha = 0.88f),
+                    fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
                     letterSpacing = 0.5.sp
                 )

@@ -1,5 +1,6 @@
 package com.aistudio.knockoutalarm.vision
 
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
@@ -12,8 +13,9 @@ import com.google.mlkit.vision.pose.PoseLandmark
 import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
 
 /**
- * CameraX ImageAnalysis analyzer that feeds front camera video frames to ML Kit Pose Landmarker.
- * Converts native ML Kit landmarks to normalized [PoseFrame] representations for the [PunchDetector].
+ * CameraX ImageAnalysis analyzer that feeds camera frames to ML Kit Pose Landmarker.
+ * Converts ML Kit landmarks into normalized [PoseFrame] coordinates paired with source
+ * image dimensions and camera facing metadata for accurate skeleton alignment.
  */
 class CameraPoseAnalyzer(
     private val onPoseFrame: (PoseFrame) -> Unit
@@ -21,7 +23,6 @@ class CameraPoseAnalyzer(
 
     private val options = PoseDetectorOptions.Builder()
         .setDetectorMode(PoseDetectorOptions.STREAM_MODE)
-        .setPreferredHardwareConfigs(PoseDetectorOptions.CPU_GPU)
         .build()
 
     private val poseDetector: PoseDetector = PoseDetection.getClient(options)
@@ -29,28 +30,44 @@ class CameraPoseAnalyzer(
     @Volatile
     private var isBusy = false
 
+    @Volatile
+    private var isClosed = false
+
+    @Volatile
+    var isFrontCamera: Boolean = true
+
     @OptIn(ExperimentalGetImage::class)
     override fun analyze(imageProxy: ImageProxy) {
         val mediaImage = imageProxy.image
-        if (mediaImage == null || isBusy) {
+        if (isClosed || mediaImage == null || isBusy) {
             imageProxy.close()
             return
         }
 
         isBusy = true
+        val captureTimeMs = System.currentTimeMillis()
         val rotationDegrees = imageProxy.imageInfo.rotationDegrees
         val width = if (rotationDegrees == 90 || rotationDegrees == 270) imageProxy.height else imageProxy.width
         val height = if (rotationDegrees == 90 || rotationDegrees == 270) imageProxy.width else imageProxy.height
+        val frontCamera = isFrontCamera
 
         val inputImage = InputImage.fromMediaImage(mediaImage, rotationDegrees)
 
         poseDetector.process(inputImage)
             .addOnSuccessListener { pose ->
-                val frame = convertMlKitPoseToFrame(pose, width.toFloat(), height.toFloat())
-                onPoseFrame(frame)
+                if (!isClosed) {
+                    val frame = convertMlKitPoseToFrame(
+                        pose = pose,
+                        frameWidth = width,
+                        frameHeight = height,
+                        isFrontCamera = frontCamera,
+                        timestampMs = captureTimeMs
+                    )
+                    onPoseFrame(frame)
+                }
             }
-            .addOnFailureListener {
-                // If model inference drops a frame, continue pipeline smoothly
+            .addOnFailureListener { e ->
+                Log.w("CameraPoseAnalyzer", "Pose inference dropped frame: ${e.message}")
             }
             .addOnCompleteListener {
                 isBusy = false
@@ -58,23 +75,30 @@ class CameraPoseAnalyzer(
             }
     }
 
-    private fun convertMlKitPoseToFrame(pose: Pose, frameWidth: Float, frameHeight: Float): PoseFrame {
+    private fun convertMlKitPoseToFrame(
+        pose: Pose,
+        frameWidth: Int,
+        frameHeight: Int,
+        isFrontCamera: Boolean,
+        timestampMs: Long
+    ): PoseFrame {
         val landmarks = mutableMapOf<PoseLandmarkType, Point3D>()
-        val time = System.currentTimeMillis()
+        val w = frameWidth.toFloat()
+        val h = frameHeight.toFloat()
 
         fun extract(mlKitType: Int, targetType: PoseLandmarkType) {
             val lm = pose.getPoseLandmark(mlKitType)
-            if (lm != null && frameWidth > 0f && frameHeight > 0f) {
-                // Front camera preview is mirrored for user; normalize x & y to [0..1]
-                val normX = (lm.position.x / frameWidth).coerceIn(0f, 1f)
-                val normY = (lm.position.y / frameHeight).coerceIn(0f, 1f)
-                val normZ = lm.position3D.z / frameWidth
+            if (lm != null && w > 0f && h > 0f) {
+                // Allow slight overshoot outside [0..1] near frame edges so joint angles stay undistorted
+                val normX = (lm.position.x / w).coerceIn(-0.4f, 1.4f)
+                val normY = (lm.position.y / h).coerceIn(-0.4f, 1.4f)
+                val normZ = lm.position3D.z / w
                 landmarks[targetType] = Point3D(
                     x = normX,
                     y = normY,
                     z = normZ,
                     confidence = lm.inFrameLikelihood,
-                    timestampMs = time
+                    timestampMs = timestampMs
                 )
             }
         }
@@ -89,14 +113,21 @@ class CameraPoseAnalyzer(
         extract(PoseLandmark.LEFT_HIP, PoseLandmarkType.LEFT_HIP)
         extract(PoseLandmark.RIGHT_HIP, PoseLandmarkType.RIGHT_HIP)
 
-        return PoseFrame(landmarks, time)
+        return PoseFrame(
+            landmarks = landmarks,
+            timestampMs = timestampMs,
+            sourceWidth = frameWidth,
+            sourceHeight = frameHeight,
+            isFrontCamera = isFrontCamera
+        )
     }
 
     fun close() {
+        isClosed = true
         try {
             poseDetector.close()
         } catch (e: Exception) {
-            // Ignore
+            Log.w("CameraPoseAnalyzer", "Error closing poseDetector: ${e.message}")
         }
     }
 }

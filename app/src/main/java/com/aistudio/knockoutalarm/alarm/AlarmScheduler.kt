@@ -40,9 +40,16 @@ class AlarmScheduler(private val context: Context) {
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             action = ACTION_TRIGGER_ALARM
             putExtra(EXTRA_ALARM_ID, alarm.id)
+            putExtra(EXTRA_LABEL, alarm.displayTitle)
+            putExtra(EXTRA_CHALLENGE_MODE, alarm.challengeMode.name)
             putExtra(EXTRA_PUNCH_TARGET, alarm.punchTarget)
             putExtra(EXTRA_DIFFICULTY, alarm.difficulty.name)
             putExtra(EXTRA_SOUND_ID, alarm.soundId)
+            putExtra(EXTRA_STAKE_CENTS, alarm.stakeAmountCents)
+            putExtra(EXTRA_STAKE_DEST, alarm.stakeDestination.name)
+            putExtra(EXTRA_GRACE_MINUTES, alarm.graceMinutes)
+            putExtra(EXTRA_RECHECK_ENABLED, alarm.awakeRecheckEnabled)
+            putExtra(EXTRA_COMBO_ENABLED, alarm.comboCalloutsEnabled)
         }
 
         val pendingIntent = PendingIntent.getBroadcast(
@@ -95,15 +102,22 @@ class AlarmScheduler(private val context: Context) {
      * Schedules a test alarm to fire after [delaySeconds] (e.g. 5s or 10s)
      * so the user can background the app, lock the screen, and verify wake-up & ringing.
      */
-    fun scheduleTestAlarm(delaySeconds: Int, punchTarget: Int = 30) {
+    fun scheduleTestAlarm(
+        delaySeconds: Int,
+        punchTarget: Int = 30,
+        challengeMode: com.aistudio.knockoutalarm.model.ChallengeMode = com.aistudio.knockoutalarm.model.ChallengeMode.PUNCHES,
+        soundId: String = "SIREN"
+    ) {
         val triggerAtMillis = System.currentTimeMillis() + (delaySeconds * 1000L)
 
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             action = ACTION_TRIGGER_ALARM
             putExtra(EXTRA_ALARM_ID, TEST_ALARM_ID)
+            putExtra(EXTRA_LABEL, "Test Alarm")
+            putExtra(EXTRA_CHALLENGE_MODE, challengeMode.name)
             putExtra(EXTRA_PUNCH_TARGET, punchTarget)
             putExtra(EXTRA_DIFFICULTY, "NORMAL")
-            putExtra(EXTRA_SOUND_ID, "SIREN")
+            putExtra(EXTRA_SOUND_ID, soundId)
         }
 
         val pendingIntent = PendingIntent.getBroadcast(
@@ -189,12 +203,136 @@ class AlarmScheduler(private val context: Context) {
         return target.timeInMillis
     }
 
+    fun scheduleGraceExpiry(
+        triggerAtMillis: Long,
+        alarmId: Long,
+        label: String,
+        stakeAmountCents: Int,
+        stakeDestinationName: String
+    ) {
+        val intent = Intent(context, AccountabilityReceiver::class.java).apply {
+            action = ACTION_GRACE_EXPIRED
+            putExtra(EXTRA_ALARM_ID, alarmId)
+            putExtra(EXTRA_LABEL, label)
+            putExtra(EXTRA_STAKE_CENTS, stakeAmountCents)
+            putExtra(EXTRA_STAKE_DEST, stakeDestinationName)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            REQ_GRACE_EXPIRY,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        scheduleExactOrFallback(triggerAtMillis, pi)
+    }
+
+    fun cancelGraceExpiry() {
+        val intent = Intent(context, AccountabilityReceiver::class.java).apply {
+            action = ACTION_GRACE_EXPIRED
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            REQ_GRACE_EXPIRY,
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (pi != null) {
+            alarmManager.cancel(pi)
+            pi.cancel()
+        }
+    }
+
+    fun scheduleAwakeRecheck(
+        dueAtMillis: Long,
+        expiresAtMillis: Long,
+        alarmId: Long,
+        label: String,
+        stakeAmountCents: Int,
+        stakeDestinationName: String
+    ) {
+        val dueIntent = Intent(context, AccountabilityReceiver::class.java).apply {
+            action = ACTION_AWAKE_RECHECK_DUE
+            putExtra(EXTRA_ALARM_ID, alarmId)
+            putExtra(EXTRA_LABEL, label)
+            putExtra(EXTRA_STAKE_CENTS, stakeAmountCents)
+            putExtra(EXTRA_STAKE_DEST, stakeDestinationName)
+        }
+        val duePi = PendingIntent.getBroadcast(
+            context,
+            REQ_RECHECK_DUE,
+            dueIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        scheduleExactOrFallback(dueAtMillis, duePi)
+
+        val expIntent = Intent(context, AccountabilityReceiver::class.java).apply {
+            action = ACTION_AWAKE_RECHECK_EXPIRED
+            putExtra(EXTRA_ALARM_ID, alarmId)
+            putExtra(EXTRA_LABEL, label)
+            putExtra(EXTRA_STAKE_CENTS, stakeAmountCents)
+            putExtra(EXTRA_STAKE_DEST, stakeDestinationName)
+        }
+        val expPi = PendingIntent.getBroadcast(
+            context,
+            REQ_RECHECK_EXPIRY,
+            expIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        scheduleExactOrFallback(expiresAtMillis, expPi)
+    }
+
+    fun cancelAwakeRecheck() {
+        listOf(
+            ACTION_AWAKE_RECHECK_DUE to REQ_RECHECK_DUE,
+            ACTION_AWAKE_RECHECK_EXPIRED to REQ_RECHECK_EXPIRY
+        ).forEach { (act, req) ->
+            val intent = Intent(context, AccountabilityReceiver::class.java).apply { action = act }
+            val pi = PendingIntent.getBroadcast(
+                context,
+                req,
+                intent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (pi != null) {
+                alarmManager.cancel(pi)
+                pi.cancel()
+            }
+        }
+    }
+
+    private fun scheduleExactOrFallback(triggerAtMillis: Long, pendingIntent: PendingIntent) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            } else {
+                alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            }
+        } catch (e: SecurityException) {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+        }
+    }
+
     companion object {
         const val ACTION_TRIGGER_ALARM = "com.aistudio.knockoutalarm.ACTION_ALARM_TRIGGER"
+        const val ACTION_GRACE_EXPIRED = "com.aistudio.knockoutalarm.ACTION_GRACE_EXPIRED"
+        const val ACTION_AWAKE_RECHECK_DUE = "com.aistudio.knockoutalarm.ACTION_AWAKE_RECHECK_DUE"
+        const val ACTION_AWAKE_RECHECK_EXPIRED = "com.aistudio.knockoutalarm.ACTION_AWAKE_RECHECK_EXPIRED"
+
         const val EXTRA_ALARM_ID = "extra_alarm_id"
+        const val EXTRA_LABEL = "extra_label"
+        const val EXTRA_CHALLENGE_MODE = "extra_challenge_mode"
         const val EXTRA_PUNCH_TARGET = "extra_punch_target"
         const val EXTRA_DIFFICULTY = "extra_difficulty"
         const val EXTRA_SOUND_ID = "extra_sound_id"
+        const val EXTRA_STAKE_CENTS = "extra_stake_cents"
+        const val EXTRA_STAKE_DEST = "extra_stake_dest"
+        const val EXTRA_GRACE_MINUTES = "extra_grace_minutes"
+        const val EXTRA_RECHECK_ENABLED = "extra_recheck_enabled"
+        const val EXTRA_COMBO_ENABLED = "extra_combo_enabled"
+
         const val TEST_ALARM_ID = 999999L
+        private const val REQ_GRACE_EXPIRY = 700101
+        private const val REQ_RECHECK_DUE = 700102
+        private const val REQ_RECHECK_EXPIRY = 700103
     }
 }

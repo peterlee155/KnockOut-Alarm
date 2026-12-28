@@ -1,11 +1,7 @@
 package com.aistudio.knockoutalarm.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -23,20 +19,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.BodyFontFamily
 import com.example.ui.theme.BoxingRed
 import com.example.ui.theme.ChampionshipGold
+import com.example.ui.theme.DisplayFontFamily
+import com.example.ui.theme.MonoFontFamily
 
 @Composable
 fun CountdownOverlay(
     isReady: Boolean,
-    countdownValue: Int, // 3, 2, 1, 0 (0 = FIGHT)
+    countdownValue: Int,
     poseQualityPrompt: String,
+    challengeMode: com.aistudio.knockoutalarm.model.ChallengeMode = com.aistudio.knockoutalarm.model.ChallengeMode.PUNCHES,
     modifier: Modifier = Modifier
 ) {
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.65f)),
+            .background(Color.Black.copy(alpha = 0.72f)),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -46,15 +46,21 @@ fun CountdownOverlay(
             if (!isReady) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(BoxingRed.copy(alpha = 0.85f))
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(BoxingRed.copy(alpha = 0.9f))
+                        .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
                         .padding(horizontal = 24.dp, vertical = 14.dp)
                 ) {
                     Text(
-                        text = "GET IN POSITION",
+                        text = if (challengeMode == com.aistudio.knockoutalarm.model.ChallengeMode.PUSH_UPS) {
+                            "GET INTO PLANK"
+                        } else {
+                            "GET IN POSITION"
+                        },
+                        fontFamily = DisplayFontFamily,
                         color = Color.White,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Black,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
                         letterSpacing = 2.sp
                     )
                 }
@@ -63,8 +69,9 @@ fun CountdownOverlay(
 
                 Text(
                     text = poseQualityPrompt,
+                    fontFamily = MonoFontFamily,
                     color = ChampionshipGold,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                 )
@@ -72,24 +79,35 @@ fun CountdownOverlay(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "Stand back so your upper body and hands are visible",
-                    color = Color.White.copy(alpha = 0.7f),
+                    text = if (challengeMode == com.aistudio.knockoutalarm.model.ChallengeMode.PUSH_UPS) {
+                        "Place phone on floor in front of you with shoulders & arms in frame"
+                    } else {
+                        "Step back so your upper body and guard hands are visible"
+                    },
+                    fontFamily = BodyFontFamily,
+                    color = Color.White.copy(alpha = 0.78f),
                     fontSize = 14.sp,
                     textAlign = TextAlign.Center
                 )
             } else {
                 Text(
-                    text = if (countdownValue > 0) "$countdownValue" else "FIGHT!",
+                    text = if (countdownValue > 0) "$countdownValue" else "GO!",
+                    fontFamily = DisplayFontFamily,
                     color = if (countdownValue > 0) ChampionshipGold else BoxingRed,
-                    fontSize = if (countdownValue > 0) 110.sp else 80.sp,
-                    fontWeight = FontWeight.Black,
+                    fontSize = if (countdownValue > 0) 118.sp else 84.sp,
+                    fontWeight = FontWeight.Bold,
                     letterSpacing = 4.sp
                 )
 
                 Text(
-                    text = "ROUND 1",
+                    text = if (challengeMode == com.aistudio.knockoutalarm.model.ChallengeMode.PUSH_UPS) {
+                        "PUSH-UP SET"
+                    } else {
+                        "ROUND 1"
+                    },
+                    fontFamily = MonoFontFamily,
                     color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 20.sp,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 3.sp
                 )

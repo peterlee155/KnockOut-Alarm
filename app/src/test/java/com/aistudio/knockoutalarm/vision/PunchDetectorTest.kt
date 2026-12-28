@@ -189,4 +189,69 @@ class PunchDetectorTest {
         }
         assertNotNull("Right punch in combo should register", rightPunch)
     }
+
+    @Test
+    fun testForwardCameraZAxisPunch() {
+        // Guard stance: hands near shoulders in 2D, slightly forward
+        detector.processFrame(SyntheticPoseGenerator.createGuardFrame(100L))
+        detector.processFrame(SyntheticPoseGenerator.createGuardFrame(150L))
+
+        // Simulate straight punch directly toward camera lens (primarily Z-axis extension, foreshortened 2D)
+        val frames = mutableListOf<PoseFrame>()
+        val totalFrames = 14
+        val dt = 24L
+        for (i in 0 until totalFrames) {
+            val t = i.toFloat() / (totalFrames - 1)
+            val progress = if (t <= 0.5f) t * 2f else (1f - t) * 2f
+            val time = 200L + (i * dt)
+
+            val base = SyntheticPoseGenerator.createGuardFrame(time).landmarks.toMutableMap()
+            // Wrist moves directly toward camera (negative Z) with minimal 2D displacement
+            base[PoseLandmarkType.LEFT_ELBOW] = Point3D(0.38f, 0.50f - 0.06f * progress, 0.05f - 0.14f * progress, 0.95f, time)
+            base[PoseLandmarkType.LEFT_WRIST] = Point3D(0.39f, 0.39f, 0.10f - 0.38f * progress, 0.95f, time)
+            frames.add(PoseFrame(base, time, sourceWidth = 480, sourceHeight = 640, isFrontCamera = true))
+        }
+
+        var zPunch: PunchEvent? = null
+        for (f in frames) {
+            val (ev, _) = detector.processFrame(f)
+            if (ev != null) zPunch = ev
+        }
+
+        assertNotNull("Straight punch toward camera lens along Z-axis must register", zPunch)
+        assertEquals(PunchArm.LEFT, zPunch?.arm)
+    }
+
+    @Test
+    fun testBriefRearWristOcclusionDoesNotCancelPunch() {
+        detector.processFrame(SyntheticPoseGenerator.createGuardFrame(100L))
+        detector.processFrame(SyntheticPoseGenerator.createGuardFrame(200L))
+
+        val punchFrames = SyntheticPoseGenerator.generatePunchSequence(
+            arm = PunchArm.LEFT,
+            startMs = 300L,
+            durationMs = 320L,
+            peakAngle = 165f,
+            frameCount = 14
+        ).mapIndexed { index, frame ->
+            if (index == 6) {
+                // Simulate rear (right) wrist dropping confidence briefly mid-punch
+                val mod = frame.landmarks.toMutableMap()
+                val rw = mod[PoseLandmarkType.RIGHT_WRIST]!!
+                mod[PoseLandmarkType.RIGHT_WRIST] = rw.copy(confidence = 0.2f)
+                frame.copy(landmarks = mod)
+            } else {
+                frame
+            }
+        }
+
+        var registeredPunch: PunchEvent? = null
+        for (f in punchFrames) {
+            val (ev, _) = detector.processFrame(f)
+            if (ev != null) registeredPunch = ev
+        }
+
+        assertNotNull("Brief low confidence on opposite wrist must not abort active punch", registeredPunch)
+    }
 }
+

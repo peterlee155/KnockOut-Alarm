@@ -134,4 +134,92 @@ object SyntheticPoseGenerator {
         }
         return frames
     }
+
+    /**
+     * Top plank position for push-ups: straight locked-out arms, shoulders above wrists.
+     */
+    fun createPlankFrame(timestampMs: Long, confidence: Float = 0.95f): PoseFrame {
+        val landmarks = mapOf(
+            PoseLandmarkType.NOSE to Point3D(0.50f, 0.25f, 0f, confidence, timestampMs),
+            PoseLandmarkType.LEFT_SHOULDER to Point3D(0.36f, 0.35f, 0f, confidence, timestampMs),
+            PoseLandmarkType.RIGHT_SHOULDER to Point3D(0.64f, 0.35f, 0f, confidence, timestampMs),
+            PoseLandmarkType.LEFT_ELBOW to Point3D(0.34f, 0.53f, 0.04f, confidence, timestampMs),
+            PoseLandmarkType.RIGHT_ELBOW to Point3D(0.66f, 0.53f, 0.04f, confidence, timestampMs),
+            PoseLandmarkType.LEFT_WRIST to Point3D(0.34f, 0.72f, 0.06f, confidence, timestampMs),
+            PoseLandmarkType.RIGHT_WRIST to Point3D(0.66f, 0.72f, 0.06f, confidence, timestampMs),
+            PoseLandmarkType.LEFT_HIP to Point3D(0.42f, 0.72f, 0.15f, confidence, timestampMs),
+            PoseLandmarkType.RIGHT_HIP to Point3D(0.58f, 0.72f, 0.15f, confidence, timestampMs)
+        )
+        return PoseFrame(landmarks, timestampMs)
+    }
+
+    /**
+     * Generates a realistic full push-up repetition:
+     * Top plank (~172 deg elbow) -> Bottom chest-near-floor (~75 deg elbow) -> Top plank lockout.
+     */
+    fun generatePushUpSequence(
+        startMs: Long = 1000L,
+        durationMs: Long = 900L,
+        frameCount: Int = 20
+    ): List<PoseFrame> {
+        val frames = mutableListOf<PoseFrame>()
+        val dt = durationMs / frameCount
+        for (i in 0 until frameCount) {
+            val t = i.toFloat() / (frameCount - 1)
+            val depth = if (t <= 0.5f) t * 2f else (1f - t) * 2f
+            val time = startMs + (i * dt)
+
+            val shoulderY = 0.35f + (0.18f * depth)
+            val shoulderZ = -0.06f * depth
+            val noseY = 0.25f + (0.18f * depth)
+            val noseZ = -0.08f * depth
+            val leftElbowX = 0.34f - (0.10f * depth)
+            val rightElbowX = 0.66f + (0.10f * depth)
+            val elbowY = 0.53f + (0.02f * depth)
+            val elbowZ = 0.04f + (0.04f * depth)
+
+            val landmarks = mapOf(
+                PoseLandmarkType.NOSE to Point3D(0.50f, noseY, noseZ, 0.95f, time),
+                PoseLandmarkType.LEFT_SHOULDER to Point3D(0.36f, shoulderY, shoulderZ, 0.95f, time),
+                PoseLandmarkType.RIGHT_SHOULDER to Point3D(0.64f, shoulderY, shoulderZ, 0.95f, time),
+                PoseLandmarkType.LEFT_ELBOW to Point3D(leftElbowX, elbowY, elbowZ, 0.95f, time),
+                PoseLandmarkType.RIGHT_ELBOW to Point3D(rightElbowX, elbowY, elbowZ, 0.95f, time),
+                PoseLandmarkType.LEFT_WRIST to Point3D(0.34f, 0.72f, 0.06f, 0.95f, time),
+                PoseLandmarkType.RIGHT_WRIST to Point3D(0.66f, 0.72f, 0.06f, 0.95f, time),
+                PoseLandmarkType.LEFT_HIP to Point3D(0.42f, 0.72f + 0.04f * depth, 0.15f, 0.95f, time),
+                PoseLandmarkType.RIGHT_HIP to Point3D(0.58f, 0.72f + 0.04f * depth, 0.15f, 0.95f, time)
+            )
+            frames.add(PoseFrame(landmarks, time))
+        }
+        return frames
+    }
+
+    /**
+     * Generates a push-up descent where the user holds at the bottom without pushing back up.
+     */
+    fun generateHeldBottomPushUpSequence(startMs: Long = 1000L): List<PoseFrame> {
+        val descent = generatePushUpSequence(startMs, 700L, 16).take(9)
+        val bottomFrame = descent.last()
+        val held = (1..10).map { i ->
+            PoseFrame(bottomFrame.landmarks, startMs + 500L + (i * 120L))
+        }
+        return descent + held
+    }
+
+    /**
+     * Generates a shallow head/shoulder bob without sufficient depth or elbow bend.
+     */
+    fun generateShallowBobSequence(startMs: Long = 1000L): List<PoseFrame> {
+        val frames = mutableListOf<PoseFrame>()
+        for (i in 0..10) {
+            val time = startMs + (i * 60L)
+            val wobble = if (i in 3..7) 0.03f else 0f
+            val base = createPlankFrame(time).landmarks.toMutableMap()
+            base[PoseLandmarkType.NOSE] = base[PoseLandmarkType.NOSE]!!.copy(y = 0.25f + wobble)
+            base[PoseLandmarkType.LEFT_SHOULDER] = base[PoseLandmarkType.LEFT_SHOULDER]!!.copy(y = 0.35f + wobble * 0.5f)
+            base[PoseLandmarkType.RIGHT_SHOULDER] = base[PoseLandmarkType.RIGHT_SHOULDER]!!.copy(y = 0.35f + wobble * 0.5f)
+            frames.add(PoseFrame(base, time))
+        }
+        return frames
+    }
 }

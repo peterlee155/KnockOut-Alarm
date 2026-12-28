@@ -1,6 +1,7 @@
 package com.aistudio.knockoutalarm.domain
 
 import com.aistudio.knockoutalarm.model.AlarmSession
+import com.aistudio.knockoutalarm.model.ChallengeMode
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -241,4 +242,121 @@ object MorningProgressLogic {
             encouragingMessage = message
         )
     }
+
+    /**
+     * Returns the actual last 7 calendar days ending on [referenceDate] (oldest -> today).
+     */
+    fun getLastSevenDayCalendar(
+        sessions: List<AlarmSession>,
+        referenceDate: Date = Date()
+    ): List<DayCompletionSlot> {
+        val completedDates = sessions
+            .filter { !it.emergencyStopped && it.completedPunches >= it.targetPunches }
+            .map { dateFormat.format(Date(it.completedAt)) }
+            .toSet()
+        val abortedDates = sessions
+            .filter { it.emergencyStopped }
+            .map { dateFormat.format(Date(it.completedAt)) }
+            .toSet()
+        val dayLetterFmt = SimpleDateFormat("EEEEE", Locale.getDefault())
+        val dayNumFmt = SimpleDateFormat("d", Locale.getDefault())
+
+        val slots = mutableListOf<DayCompletionSlot>()
+        for (offset in 6 downTo 0) {
+            val cal = Calendar.getInstance().apply {
+                time = referenceDate
+                add(Calendar.DAY_OF_YEAR, -offset)
+            }
+            val key = dateFormat.format(cal.time)
+            val completed = completedDates.contains(key)
+            val abortedOnly = !completed && abortedDates.contains(key)
+            slots.add(
+                DayCompletionSlot(
+                    dateKey = key,
+                    dayInitial = dayLetterFmt.format(cal.time).uppercase(Locale.getDefault()),
+                    dayNumber = dayNumFmt.format(cal.time),
+                    completed = completed,
+                    abortedOnly = abortedOnly,
+                    isToday = offset == 0
+                )
+            )
+        }
+        return slots
+    }
+
+    /**
+     * Returns true if today already has a valid completed alarm (so repeated alarms earn 0 extra XP).
+     */
+    fun hasCompletedToday(sessions: List<AlarmSession>, referenceDate: Date = Date()): Boolean {
+        val todayKey = dateFormat.format(referenceDate)
+        return sessions.any {
+            !it.emergencyStopped &&
+                    it.completedPunches >= it.targetPunches &&
+                    dateFormat.format(Date(it.completedAt)) == todayKey
+        }
+    }
+
+    /**
+     * Computes honest local achievements strictly from verified Room history.
+     */
+    fun computeAchievements(sessions: List<AlarmSession>, currentStreak: Int, longestStreak: Int): List<AchievementBadge> {
+        val valid = sessions.filter { !it.emergencyStopped && it.completedPunches >= it.targetPunches }
+        val totalReps = valid.sumOf { it.completedPunches }
+        val hasPunchWin = valid.any { it.challengeMode == ChallengeMode.PUNCHES }
+        val hasPushUpWin = valid.any { it.challengeMode == ChallengeMode.PUSH_UPS }
+        val bestStreak = max(currentStreak, longestStreak)
+
+        return listOf(
+            AchievementBadge("first_bell", "First Bell", "Complete 1 wake-up round", "🔔", valid.isNotEmpty()),
+            AchievementBadge("three_day", "3-Day Spark", "Reach a 3-day streak", "🔥", bestStreak >= 3),
+            AchievementBadge("seven_day", "Full Week", "Reach a 7-day streak", "👑", bestStreak >= 7),
+            AchievementBadge("hundred_club", "100 Club", "Log 100+ verified reps", "💯", totalReps >= 100),
+            AchievementBadge("pushup_grit", "Floor Grit", "Finish a push-up alarm", "💪", hasPushUpWin),
+            AchievementBadge("dual_athlete", "Dual Threat", "Win both punches & push-ups", "⚡", hasPunchWin && hasPushUpWin)
+        )
+    }
+
+    /**
+     * Computes personal bests and per-mode totals from verified completed sessions.
+     */
+    fun computePersonalBests(sessions: List<AlarmSession>): PersonalBests {
+        val valid = sessions.filter { !it.emergencyStopped && it.completedPunches >= it.targetPunches }
+        val totalPunchReps = valid.filter { it.challengeMode == ChallengeMode.PUNCHES }.sumOf { it.completedPunches }
+        val totalPushUpReps = valid.filter { it.challengeMode == ChallengeMode.PUSH_UPS }.sumOf { it.completedPunches }
+        val fastestMs = valid.minOfOrNull { it.durationMs }
+        val peakCadence = valid.maxOfOrNull { it.averageCadence } ?: 0f
+        return PersonalBests(
+            totalPunchReps = totalPunchReps,
+            totalPushUpReps = totalPushUpReps,
+            fastestValidMs = fastestMs,
+            peakCadence = peakCadence,
+            validWins = valid.size
+        )
+    }
 }
+
+data class DayCompletionSlot(
+    val dateKey: String,
+    val dayInitial: String,
+    val dayNumber: String,
+    val completed: Boolean,
+    val abortedOnly: Boolean,
+    val isToday: Boolean
+)
+
+data class AchievementBadge(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val emoji: String,
+    val unlocked: Boolean
+)
+
+data class PersonalBests(
+    val totalPunchReps: Int = 0,
+    val totalPushUpReps: Int = 0,
+    val fastestValidMs: Long? = null,
+    val peakCadence: Float = 0f,
+    val validWins: Int = 0
+)
+

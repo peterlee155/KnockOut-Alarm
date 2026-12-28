@@ -66,6 +66,26 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <receiver
+            android:name=".alarm.AccountabilityReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.aistudio.knockoutalarm.ACTION_GRACE_EXPIRED" />
+                <action android:name="com.aistudio.knockoutalarm.ACTION_AWAKE_RECHECK_DUE" />
+                <action android:name="com.aistudio.knockoutalarm.ACTION_AWAKE_RECHECK_EXPIRED" />
+            </intent-filter>
+        </receiver>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/proof_file_paths" />
+        </provider>
+
     </application>
 
 </manifest>

@@ -33,7 +33,11 @@ class AlarmRingingService : Service() {
         }
 
         val alarmId = intent?.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, 0L) ?: 0L
+        val alarmLabel = intent?.getStringExtra(AlarmScheduler.EXTRA_LABEL)?.takeIf { it.isNotBlank() } ?: "KnockOut Alarm"
+        val challengeModeStr = intent?.getStringExtra(AlarmScheduler.EXTRA_CHALLENGE_MODE) ?: "PUNCHES"
         val punchTarget = intent?.getIntExtra(AlarmScheduler.EXTRA_PUNCH_TARGET, 30) ?: 30
+        val soundId = intent?.getStringExtra(AlarmScheduler.EXTRA_SOUND_ID) ?: "SIREN"
+        val challengeUnit = if (challengeModeStr == "PUSH_UPS") "push-ups" else "boxing punches"
 
         val fullScreenIntent = Intent(this, MainActivity::class.java).apply {
             this.flags = Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -41,7 +45,10 @@ class AlarmRingingService : Service() {
                     Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("route", "arena")
             putExtra("alarm_id", alarmId)
+            putExtra("alarm_label", alarmLabel)
+            putExtra("challenge_mode", challengeModeStr)
             putExtra("punch_target", punchTarget)
+            putExtra("sound_id", soundId)
         }
         val pendingFullScreen = PendingIntent.getActivity(
             this,
@@ -52,8 +59,8 @@ class AlarmRingingService : Service() {
 
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("KnockOut Alarm Ringing!")
-            .setContentText("Complete $punchTarget boxing punches to silence!")
+            .setContentTitle("$alarmLabel — Ringing!")
+            .setContentText("Complete $punchTarget $challengeUnit to silence!")
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -72,7 +79,7 @@ class AlarmRingingService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
 
-        audioEngine?.startAlarm()
+        audioEngine?.startAlarm(soundId)
         return START_STICKY
     }
 

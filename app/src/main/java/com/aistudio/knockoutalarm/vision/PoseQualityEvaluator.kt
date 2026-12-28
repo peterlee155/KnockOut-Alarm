@@ -16,22 +16,28 @@ class PoseQualityEvaluator(private val config: PunchDetectionConfig) {
         val leftWrist = frame.get(PoseLandmarkType.LEFT_WRIST)
         val rightWrist = frame.get(PoseLandmarkType.RIGHT_WRIST)
 
-        // 1. Mandatory landmarks check
-        if (leftShoulder == null || rightShoulder == null ||
-            leftElbow == null || rightElbow == null ||
-            leftWrist == null || rightWrist == null
-        ) {
+        // 1. Mandatory shoulders check; at least one arm must be visible for punch tracking
+        val leftArmVisible = leftElbow != null && leftWrist != null
+        val rightArmVisible = rightElbow != null && rightWrist != null
+        if (leftShoulder == null || rightShoulder == null || (!leftArmVisible && !rightArmVisible)) {
             return PoseQuality.BODY_NOT_VISIBLE
         }
 
-        // 2. Confidence threshold
-        val minConf = listOf(
-            leftShoulder.confidence, rightShoulder.confidence,
-            leftElbow.confidence, rightElbow.confidence,
-            leftWrist.confidence, rightWrist.confidence
-        ).minOrNull() ?: 0f
+        // 2. Confidence check:
+        // Shoulders must be confidently tracked, and at least one arm (elbow + wrist) must meet threshold.
+        // This prevents a single occluded rear wrist during a punch from failing the entire frame.
+        val shouldersLowConf = leftShoulder.confidence < config.minLandmarkConfidence ||
+            rightShoulder.confidence < config.minLandmarkConfidence
 
-        if (minConf < config.minLandmarkConfidence) {
+        val leftArmConf = if (leftElbow != null && leftWrist != null) {
+            minOf(leftElbow.confidence, leftWrist.confidence)
+        } else 0f
+
+        val rightArmConf = if (rightElbow != null && rightWrist != null) {
+            minOf(rightElbow.confidence, rightWrist.confidence)
+        } else 0f
+
+        if (shouldersLowConf || (leftArmConf < config.minLandmarkConfidence && rightArmConf < config.minLandmarkConfidence)) {
             return PoseQuality.LOW_CONFIDENCE
         }
 
@@ -65,7 +71,6 @@ class PoseQualityEvaluator(private val config: PunchDetectionConfig) {
                     dtMs,
                     shoulderWidth
                 )
-                // If the entire body/phone is shaking violently at excessive speed:
                 if (torsoShiftVelocity > config.torsoStabilityThreshold * 10f) {
                     isTorsoUnstable = true
                 }

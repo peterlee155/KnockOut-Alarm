@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,16 +39,25 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.ArenaSurface
+import com.example.ui.theme.BodyFontFamily
+import com.example.ui.theme.BoxingHairline
 import com.example.ui.theme.BoxingRed
+import com.example.ui.theme.BoxingRedSoft
 import com.example.ui.theme.ChampionshipGold
+import com.example.ui.theme.MonoFontFamily
 
 @Composable
 fun SparringSimulatorBar(
+    challengeMode: com.aistudio.knockoutalarm.model.ChallengeMode = com.aistudio.knockoutalarm.model.ChallengeMode.PUNCHES,
     onTriggerLeftJab: () -> Unit,
     onTriggerRightCross: () -> Unit,
     onTriggerRapidCombo: () -> Unit,
     onTriggerHoldExtended: () -> Unit,
     onTriggerPhoneShake: () -> Unit,
+    onTriggerSinglePushUp: () -> Unit = {},
+    onTriggerTriplePushUp: () -> Unit = {},
+    onTriggerHoldBottom: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isExpanded by remember { mutableStateOf(false) }
@@ -55,17 +65,17 @@ fun SparringSimulatorBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .statusBarsPadding()
             .padding(horizontal = 16.dp)
     ) {
-        // Toggle pill
         Box(
             modifier = Modifier
                 .align(Alignment.End)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color.Black.copy(alpha = 0.7f))
-                .border(1.dp, ChampionshipGold.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                .background(Color.Black.copy(alpha = 0.75f))
+                .border(1.dp, ChampionshipGold.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
                 .clickable { isExpanded = !isExpanded }
-                .padding(horizontal = 10.dp, vertical = 4.dp)
+                .padding(horizontal = 12.dp, vertical = 7.dp)
                 .testTag("toggle_sparring_tools")
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -75,9 +85,10 @@ fun SparringSimulatorBar(
                     tint = ChampionshipGold,
                     modifier = Modifier.size(13.dp)
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(5.dp))
                 Text(
-                    text = if (isExpanded) "Hide Sparring Tools" else "Sparring Tools",
+                    text = if (isExpanded) "Hide Sim Tools" else "Sim Tools",
+                    fontFamily = BodyFontFamily,
                     color = ChampionshipGold,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
@@ -86,7 +97,7 @@ fun SparringSimulatorBar(
                     imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = null,
                     tint = ChampionshipGold,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(15.dp)
                 )
             }
         }
@@ -99,32 +110,44 @@ fun SparringSimulatorBar(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.Black.copy(alpha = 0.85f))
-                    .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
-                    .padding(8.dp)
+                    .padding(top = 8.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(ArenaSurface.copy(alpha = 0.94f))
+                    .border(1.dp, BoxingHairline, RoundedCornerShape(14.dp))
+                    .padding(10.dp)
             ) {
                 Text(
-                    text = "EMULATOR & TEST SPARRING TOOLS",
-                    color = Color.White.copy(alpha = 0.7f),
+                    text = if (challengeMode == com.aistudio.knockoutalarm.model.ChallengeMode.PUSH_UPS) {
+                        "EMULATOR & TEST PUSH-UP TOOLS"
+                    } else {
+                        "EMULATOR & TEST SPARRING TOOLS"
+                    },
+                    fontFamily = MonoFontFamily,
+                    color = Color.White.copy(alpha = 0.72f),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                 )
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    SimulatorChip("🥊 Left Jab", onTriggerLeftJab)
-                    SimulatorChip("🥊 Right Cross", onTriggerRightCross)
-                    SimulatorChip("⚡ 3x Combo", onTriggerRapidCombo)
-                    SimulatorChip("🛑 Hold Out", onTriggerHoldExtended)
-                    SimulatorChip("📳 Shake Shake", onTriggerPhoneShake)
+                    if (challengeMode == com.aistudio.knockoutalarm.model.ChallengeMode.PUSH_UPS) {
+                        SimulatorChip("💪 1 Push-Up", onTriggerSinglePushUp)
+                        SimulatorChip("⚡ 3x Push-Ups", onTriggerTriplePushUp)
+                        SimulatorChip("🛑 Hold Down", onTriggerHoldBottom)
+                        SimulatorChip("📳 Shake", onTriggerPhoneShake)
+                    } else {
+                        SimulatorChip("🥊 Left Jab", onTriggerLeftJab)
+                        SimulatorChip("🥊 Right Cross", onTriggerRightCross)
+                        SimulatorChip("⚡ 3x Combo", onTriggerRapidCombo)
+                        SimulatorChip("🛑 Hold Out", onTriggerHoldExtended)
+                        SimulatorChip("📳 Shake", onTriggerPhoneShake)
+                    }
                 }
             }
         }
@@ -138,14 +161,17 @@ private fun SimulatorChip(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(BoxingRed.copy(alpha = 0.25f))
-            .border(1.dp, BoxingRed.copy(alpha = 0.8f), RoundedCornerShape(8.dp))
+            .height(38.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(BoxingRedSoft)
+            .border(1.dp, BoxingRed.copy(alpha = 0.8f), RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
+            fontFamily = BodyFontFamily,
             color = Color.White,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold
