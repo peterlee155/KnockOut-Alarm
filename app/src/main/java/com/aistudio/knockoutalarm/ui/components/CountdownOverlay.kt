@@ -36,7 +36,7 @@ fun CountdownOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.72f)),
+            .background(Color.Black.copy(alpha = if (isReady) 0.55f else 0.32f)),
         contentAlignment = Alignment.Center
     ) {
         Column(

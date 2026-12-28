@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aistudio.knockoutalarm.alarm.AlarmRingingService
+import com.aistudio.knockoutalarm.alarm.AlarmIntentContract
 import com.aistudio.knockoutalarm.alarm.AlarmScheduler
 import com.aistudio.knockoutalarm.model.Alarm
 import com.aistudio.knockoutalarm.model.ChallengeMode
@@ -110,6 +111,7 @@ sealed class Screen {
 }
 
 class MainActivity : ComponentActivity() {
+    private var incomingAlarmIntent by mutableStateOf<Intent?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -119,20 +121,7 @@ class MainActivity : ComponentActivity() {
         )
         configureLockScreenVisibility()
 
-        val initialRoute = intent?.getStringExtra("route")
-        val initialAlarmId = intent?.getLongExtra("alarm_id", 0L) ?: 0L
-        val initialLabel = intent?.getStringExtra("alarm_label") ?: ""
-        val initialPunchTarget = intent?.getIntExtra("punch_target", 30) ?: 30
-        val initialDifficultyStr = intent?.getStringExtra("difficulty") ?: "NORMAL"
-        val initialModeStr = intent?.getStringExtra("challenge_mode") ?: "PUNCHES"
-        val initialSoundId = intent?.getStringExtra("sound_id") ?: "SIREN"
-        val initialStakeCents = intent?.getIntExtra("stake_amount_cents", 0) ?: 0
-        val initialStakeDest = StakeDestination.fromName(intent?.getStringExtra("stake_destination"))
-        val initialGraceMins = intent?.getIntExtra("grace_minutes", 3) ?: 3
-        val initialRecheck = intent?.getBooleanExtra("awake_recheck_enabled", true) ?: true
-        val initialCombo = intent?.getBooleanExtra("combo_callouts_enabled", true) ?: true
-        val initialDiff = try { Difficulty.valueOf(initialDifficultyStr) } catch (e: Exception) { Difficulty.NORMAL }
-        val initialMode = try { ChallengeMode.valueOf(initialModeStr) } catch (e: Exception) { ChallengeMode.PUNCHES }
+        incomingAlarmIntent = intent
 
         setContent {
             KnockoutAlarmTheme {
@@ -157,61 +146,18 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                var currentScreen by remember {
-                    mutableStateOf<Screen>(
-                        if (initialRoute == "arena") {
-                            val alarm = alarms.firstOrNull { it.id == initialAlarmId }
-                                ?: Alarm(
-                                    id = initialAlarmId,
-                                    label = initialLabel,
-                                    challengeMode = initialMode,
-                                    punchTarget = initialPunchTarget,
-                                    difficulty = initialDiff,
-                                    soundId = initialSoundId,
-                                    stakeAmountCents = initialStakeCents,
-                                    stakeDestination = initialStakeDest,
-                                    graceMinutes = initialGraceMins,
-                                    awakeRecheckEnabled = initialRecheck,
-                                    comboCalloutsEnabled = initialCombo
-                                )
-                            Screen.Arena(alarm)
-                        } else {
-                            Screen.Home
-                        }
-                    )
-                }
+                var currentScreen by remember { mutableStateOf<Screen>(Screen.Home) }
 
-                LaunchedEffect(intent) {
+                // Activity.setIntent() alone is not observable by Compose.
+                val launchIntent = incomingAlarmIntent
+                LaunchedEffect(launchIntent) {
                     viewModel.refreshAccountabilityState()
-                    if (intent?.getStringExtra("route") == "arena") {
-                        val routeAlarmId = intent?.getLongExtra("alarm_id", 0L) ?: 0L
-                        val routeLabel = intent?.getStringExtra("alarm_label") ?: ""
-                        val routeTarget = intent?.getIntExtra("punch_target", 30) ?: 30
-                        val routeDiffStr = intent?.getStringExtra("difficulty") ?: "NORMAL"
-                        val routeModeStr = intent?.getStringExtra("challenge_mode") ?: "PUNCHES"
-                        val routeSoundId = intent?.getStringExtra("sound_id") ?: "SIREN"
-                        val routeStakeCents = intent?.getIntExtra("stake_amount_cents", 0) ?: 0
-                        val routeStakeDest = StakeDestination.fromName(intent?.getStringExtra("stake_destination"))
-                        val routeGraceMins = intent?.getIntExtra("grace_minutes", 3) ?: 3
-                        val routeRecheck = intent?.getBooleanExtra("awake_recheck_enabled", true) ?: true
-                        val routeCombo = intent?.getBooleanExtra("combo_callouts_enabled", true) ?: true
-                        val routeDiff = try { Difficulty.valueOf(routeDiffStr) } catch (e: Exception) { Difficulty.NORMAL }
-                        val routeMode = try { ChallengeMode.valueOf(routeModeStr) } catch (e: Exception) { ChallengeMode.PUNCHES }
-                        val alarm = alarms.firstOrNull { it.id == routeAlarmId }
-                            ?: Alarm(
-                                id = routeAlarmId,
-                                label = routeLabel,
-                                challengeMode = routeMode,
-                                punchTarget = routeTarget,
-                                difficulty = routeDiff,
-                                soundId = routeSoundId,
-                                stakeAmountCents = routeStakeCents,
-                                stakeDestination = routeStakeDest,
-                                graceMinutes = routeGraceMins,
-                                awakeRecheckEnabled = routeRecheck,
-                                comboCalloutsEnabled = routeCombo
-                            )
-                        currentScreen = Screen.Arena(alarm)
+                    if (launchIntent?.getStringExtra(AlarmIntentContract.ROUTE) == AlarmIntentContract.ARENA) {
+                        val requestedId = AlarmIntentContract.read(launchIntent).id
+                        val alarm = AlarmRingingService.activeAlarm
+                        if (alarm != null && alarm.id == requestedId && (currentScreen as? Screen.Arena)?.alarm?.id != alarm.id) {
+                            currentScreen = Screen.Arena(alarm)
+                        }
                     }
                 }
 
@@ -282,7 +228,10 @@ class MainActivity : ComponentActivity() {
                                         onDuplicateAlarm = { viewModel.duplicateAlarm(it) },
                                         onDeleteAlarm = { viewModel.deleteAlarm(it) },
                                         onAddNewAlarm = { currentScreen = Screen.Editor(null) },
-                                        onLaunchFightArena = { currentScreen = Screen.Arena(it) },
+                                        onLaunchFightArena = { currentScreen = Screen.Arena(it.copy(
+                                            id = AlarmScheduler.TEST_ALARM_ID, label = "Practice: " + it.displayTitle,
+                                            stakeAmountCents = 0, awakeRecheckEnabled = false, repeatDays = emptySet()
+                                        )) },
                                         onViewStats = { currentScreen = Screen.Stats },
                                         onOpenMorningProgress = { currentScreen = Screen.MorningProgress },
                                         onTriggerInstantAlarm = { testTarget, testMode, testSoundId ->
@@ -295,14 +244,9 @@ class MainActivity : ComponentActivity() {
                                                 soundId = testSoundId,
                                                 awakeRecheckEnabled = false
                                             )
-                                            val serviceIntent = Intent(this@MainActivity, AlarmRingingService::class.java).apply {
-                                                putExtra(AlarmScheduler.EXTRA_ALARM_ID, testAlarm.id)
-                                                putExtra(AlarmScheduler.EXTRA_LABEL, testAlarm.label)
-                                                putExtra(AlarmScheduler.EXTRA_CHALLENGE_MODE, testAlarm.challengeMode.name)
-                                                putExtra(AlarmScheduler.EXTRA_PUNCH_TARGET, testAlarm.punchTarget)
-                                                putExtra(AlarmScheduler.EXTRA_DIFFICULTY, testAlarm.difficulty.name)
-                                                putExtra(AlarmScheduler.EXTRA_SOUND_ID, testAlarm.soundId)
-                                            }
+                                            val serviceIntent = AlarmIntentContract.write(
+                                                Intent(this@MainActivity, AlarmRingingService::class.java), testAlarm
+                                            )
                                             ContextCompat.startForegroundService(this@MainActivity, serviceIntent)
                                             currentScreen = Screen.Arena(testAlarm)
                                         },
@@ -348,7 +292,12 @@ class MainActivity : ComponentActivity() {
 
                                 is Screen.Arena -> {
                                     BackHandler {
-                                        currentScreen = Screen.Home
+                                        if (screen.alarm.id == AlarmScheduler.TEST_ALARM_ID) {
+                                            AlarmRingingService.instance?.stopAlarmAndService()
+                                            currentScreen = Screen.Home
+                                        } else {
+                                            android.widget.Toast.makeText(this@MainActivity, "Use Emergency Stop to end an active alarm.", android.widget.Toast.LENGTH_SHORT).show()
+                                        }
                                     }
                                     FightArenaScreen(
                                         alarm = screen.alarm,
@@ -365,6 +314,9 @@ class MainActivity : ComponentActivity() {
                                                 averageCadence = cadence,
                                                 emergencyStopped = wasAborted
                                             )
+                                            AlarmRingingService.clearActiveAlarm()
+                                            setIntent(Intent(this@MainActivity, MainActivity::class.java))
+                                            incomingAlarmIntent = null
                                             currentScreen = Screen.Victory
                                         },
                                         onEmergencyStop = {
@@ -424,6 +376,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        incomingAlarmIntent = intent
     }
 
     private fun configureLockScreenVisibility() {

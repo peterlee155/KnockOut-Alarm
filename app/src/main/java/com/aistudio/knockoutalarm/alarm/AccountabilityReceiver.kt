@@ -9,6 +9,8 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.aistudio.knockoutalarm.data.AccountabilityPreferences
+import com.aistudio.knockoutalarm.data.AccountabilityStateLock
+import kotlinx.coroutines.sync.withLock
 import com.aistudio.knockoutalarm.data.AlarmRepository
 import com.aistudio.knockoutalarm.model.StakeDestination
 import com.aistudio.knockoutalarm.model.StakeLedgerEntry
@@ -37,87 +39,90 @@ class AccountabilityReceiver : BroadcastReceiver() {
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val prefs = AccountabilityPreferences(appContext)
-                val repository = AlarmRepository(appContext)
+                AccountabilityStateLock.mutex.withLock {
+                    val prefs = AccountabilityPreferences(appContext)
+                    val repository = AlarmRepository(appContext)
 
-                when (action) {
-                    AlarmScheduler.ACTION_GRACE_EXPIRED -> {
-                        val activeGrace = prefs.readGraceState()
-                        if (activeGrace != null) {
-                            if (stakeCents > 0) {
-                                repository.recordStakeEntry(
-                                    StakeLedgerEntry(
-                                        alarmId = alarmId,
-                                        alarmLabel = label,
-                                        amountCents = stakeCents,
-                                        destination = dest,
-                                        status = StakeStatus.OWED,
-                                        reason = StakeReason.GRACE_EXPIRED,
-                                        note = "Grace window expired before finishing reps."
+                    val now = System.currentTimeMillis()
+                    when (action) {
+                        AlarmScheduler.ACTION_GRACE_EXPIRED -> {
+                            val activeGrace = prefs.readGraceState()
+                            if (activeGrace != null && activeGrace.alarmId == alarmId && now >= activeGrace.expiresAtMs) {
+                                if (stakeCents > 0) {
+                                    repository.recordStakeEntry(
+                                        StakeLedgerEntry(
+                                            alarmId = alarmId,
+                                            alarmLabel = label,
+                                            amountCents = stakeCents,
+                                            destination = dest,
+                                            status = StakeStatus.OWED,
+                                            reason = StakeReason.GRACE_EXPIRED,
+                                            note = "Grace window expired before finishing reps."
+                                        )
                                     )
-                                )
-                                postNotification(
-                                    context = appContext,
-                                    id = NOTIF_ID_GRACE,
-                                    title = "Grace Expired — \$${stakeCents / 100} Pledge Logged",
-                                    body = "$label went unfinished. Recorded in local ledger (${dest.displayName}). No card charged."
-                                )
-                            } else {
-                                postNotification(
-                                    context = appContext,
-                                    id = NOTIF_ID_GRACE,
-                                    title = "Grace Window Expired",
-                                    body = "$label was not finished in time."
-                                )
+                                    postNotification(
+                                        context = appContext,
+                                        id = NOTIF_ID_GRACE,
+                                        title = "Grace Expired — \$${stakeCents / 100} Pledge Logged",
+                                        body = "$label went unfinished. Recorded in local ledger (${dest.displayName}). No card charged."
+                                    )
+                                } else {
+                                    postNotification(
+                                        context = appContext,
+                                        id = NOTIF_ID_GRACE,
+                                        title = "Grace Window Expired",
+                                        body = "$label was not finished in time."
+                                    )
+                                }
+                                prefs.clearGraceState()
                             }
-                            prefs.clearGraceState()
                         }
-                    }
 
-                    AlarmScheduler.ACTION_AWAKE_RECHECK_DUE -> {
-                        val recheck = prefs.readRecheckState()
-                        if (recheck != null && !recheck.confirmed) {
-                            val stakeNote = if (stakeCents > 0) " or your \$${stakeCents / 100} pledge logs." else "."
-                            postNotification(
-                                context = appContext,
-                                id = NOTIF_ID_RECHECK,
-                                title = "Still Awake? Confirm Now",
-                                body = "Tap within 2 minutes to verify $label$stakeNote",
-                                highPriority = true
-                            )
-                        }
-                    }
-
-                    AlarmScheduler.ACTION_AWAKE_RECHECK_EXPIRED -> {
-                        val recheck = prefs.readRecheckState()
-                        if (recheck != null && !recheck.confirmed) {
-                            if (stakeCents > 0) {
-                                repository.recordStakeEntry(
-                                    StakeLedgerEntry(
-                                        alarmId = alarmId,
-                                        alarmLabel = label,
-                                        amountCents = stakeCents,
-                                        destination = dest,
-                                        status = StakeStatus.OWED,
-                                        reason = StakeReason.RECHECK_MISSED,
-                                        note = "10-minute awake re-check was not confirmed."
-                                    )
-                                )
+                        AlarmScheduler.ACTION_AWAKE_RECHECK_DUE -> {
+                            val recheck = prefs.readRecheckState()
+                            if (recheck != null && recheck.alarmId == alarmId && !recheck.confirmed && now >= recheck.dueAtMs && now < recheck.expiresAtMs) {
+                                val stakeNote = if (stakeCents > 0) " or your \$${stakeCents / 100} pledge logs." else "."
                                 postNotification(
                                     context = appContext,
                                     id = NOTIF_ID_RECHECK,
-                                    title = "Re-Check Missed — \$${stakeCents / 100} Pledge Logged",
-                                    body = "$label awake check expired. Recorded locally (${dest.displayName}). No card charged."
-                                )
-                            } else {
-                                postNotification(
-                                    context = appContext,
-                                    id = NOTIF_ID_RECHECK,
-                                    title = "10-Min Awake Re-Check Missed",
-                                    body = "Open KnockOut Alarm to stay on track for tomorrow."
+                                    title = "Still Awake? Confirm Now",
+                                    body = "Tap within 2 minutes to verify $label$stakeNote",
+                                    highPriority = true
                                 )
                             }
-                            prefs.clearRecheckState()
+                        }
+
+                        AlarmScheduler.ACTION_AWAKE_RECHECK_EXPIRED -> {
+                            val recheck = prefs.readRecheckState()
+                            if (recheck != null && recheck.alarmId == alarmId && !recheck.confirmed && now >= recheck.expiresAtMs) {
+                                if (stakeCents > 0) {
+                                    repository.recordStakeEntry(
+                                        StakeLedgerEntry(
+                                            alarmId = alarmId,
+                                            alarmLabel = label,
+                                            amountCents = stakeCents,
+                                            destination = dest,
+                                            status = StakeStatus.OWED,
+                                            reason = StakeReason.RECHECK_MISSED,
+                                            note = "10-minute awake re-check was not confirmed."
+                                        )
+                                    )
+                                    postNotification(
+                                        context = appContext,
+                                        id = NOTIF_ID_RECHECK,
+                                        title = "Re-Check Missed — \$${stakeCents / 100} Pledge Logged",
+                                        body = "$label awake check expired. Recorded locally (${dest.displayName}). No card charged."
+                                    )
+                                } else {
+                                    postNotification(
+                                        context = appContext,
+                                        id = NOTIF_ID_RECHECK,
+                                        title = "10-Min Awake Re-Check Missed",
+                                        body = "Open KnockOut Alarm to stay on track for tomorrow."
+                                    )
+                                }
+                                prefs.clearRecheckState()
+                            }
                         }
                     }
                 }
@@ -170,7 +175,8 @@ class AccountabilityReceiver : BroadcastReceiver() {
             .build()
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(id, notification)
+        // A denied notification permission must not prevent local ledger/state cleanup.
+        try { manager.notify(id, notification) } catch (_: SecurityException) { }
     }
 
     companion object {

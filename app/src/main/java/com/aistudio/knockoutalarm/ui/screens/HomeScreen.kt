@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,7 +54,7 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -103,6 +105,7 @@ import com.aistudio.knockoutalarm.ui.components.AwakeRecheckBanner
 import com.aistudio.knockoutalarm.ui.components.GraceCountdownBanner
 import com.aistudio.knockoutalarm.ui.components.TestAlarmBottomSheet
 import com.aistudio.knockoutalarm.vision.CalibrationProfile
+import com.example.BuildConfig
 import com.example.ui.theme.ArenaBackground
 import com.example.ui.theme.ArenaSurface
 import com.example.ui.theme.ArenaSurfaceElevated
@@ -130,7 +133,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     alarms: List<Alarm>,
@@ -233,16 +236,16 @@ fun HomeScreen(
         containerColor = ArenaBackground,
         contentWindowInsets = WindowInsets.statusBars,
         floatingActionButton = {
-            FloatingActionButton(
+            ExtendedFloatingActionButton(
                 onClick = onAddNewAlarm,
+                text = { Text("New alarm", fontFamily = BodyFontFamily, fontWeight = FontWeight.Bold) },
+                icon = { Icon(Icons.Default.Add, contentDescription = null) },
                 containerColor = BoxingRed,
                 contentColor = Color.White,
                 shape = RoundedCornerShape(18.dp),
                 elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 10.dp),
                 modifier = Modifier.testTag("add_alarm_fab")
-            ) {
-                Icon(imageVector = Icons.Default.Add, contentDescription = "Add Alarm")
-            }
+            )
         }
     ) { innerPadding ->
         Box(
@@ -281,9 +284,9 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(horizontal = 20.dp),
-                contentPadding = PaddingValues(top = 12.dp, bottom = 104.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(top = 10.dp, bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // 1. TOP BRAND BAR & UTILITY ACTIONS
                 item {
@@ -292,10 +295,13 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Box(
                                 modifier = Modifier
-                                    .size(9.dp)
+                                    .size(8.dp)
                                     .clip(CircleShape)
                                     .background(
                                         when {
@@ -307,30 +313,14 @@ fun HomeScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "KNOCKOUT",
+                                text = "KnockOut",
                                 fontFamily = DisplayFontFamily,
                                 color = BoxingWhite,
-                                fontSize = 19.sp,
+                                fontSize = 22.sp,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 2.4.sp
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .background(BoxingRedSoft)
-                                    .border(1.dp, BoxingRed.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = "ALARM",
-                                    fontFamily = MonoFontFamily,
-                                    color = BoxingRed,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.sp
-                                )
-                            }
                         }
 
                         Row(
@@ -388,7 +378,7 @@ fun HomeScreen(
                                         else BoxingCardBorder,
                                         RoundedCornerShape(10.dp)
                                     )
-                                    .clickable(onClick = onToggleDevTier)
+                                    .clickable(enabled = BuildConfig.DEBUG, onClick = onToggleDevTier)
                                     .padding(horizontal = 10.dp, vertical = 8.dp)
                                     .testTag("subscription_tier_chip"),
                                 contentAlignment = Alignment.Center
@@ -423,9 +413,9 @@ fun HomeScreen(
                                 text = currentTimeStr.ifEmpty { "--:--" },
                                 fontFamily = DisplayFontFamily,
                                 color = BoxingWhite,
-                                fontSize = 68.sp,
+                                fontSize = 48.sp,
                                 fontWeight = FontWeight.Bold,
-                                lineHeight = 66.sp,
+                                lineHeight = 52.sp,
                                 letterSpacing = (-1).sp
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -433,9 +423,9 @@ fun HomeScreen(
                                 text = ":$currentSecondsStr",
                                 fontFamily = MonoFontFamily,
                                 color = BoxingRed.copy(alpha = 0.9f),
-                                fontSize = 20.sp,
+                                fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(bottom = 11.dp)
+                                modifier = Modifier.padding(bottom = 6.dp)
                             )
                         }
 
@@ -458,7 +448,7 @@ fun HomeScreen(
                                 text = when {
                                     countdownSeconds != null -> "TEST SIREN IN ${countdownSeconds}S"
                                     nextBoutCountdown != null -> nextBoutCountdown
-                                    else -> "RINGSIDE STANDBY"
+                                    else -> "No active alarms"
                                 },
                                 fontFamily = MonoFontFamily,
                                 color = when {
@@ -523,7 +513,7 @@ fun HomeScreen(
                                     text = if (calibrationProfile.isCalibrated) {
                                         "${calibrationProfile.sensitivityTier.displayName.uppercase()} • CALIBRATED ✓"
                                     } else {
-                                        "CALIBRATE PUNCH SENSOR (5S)"
+                                        "CALIBRATE CAMERA"
                                     },
                                     fontFamily = MonoFontFamily,
                                     color = ElectricCyan,
@@ -646,7 +636,7 @@ fun HomeScreen(
                                                 )
                                                 Spacer(modifier = Modifier.width(5.dp))
                                                 Text(
-                                                    text = if (nextAlarm.enabled) "NEXT EVENT • ARMED" else "PAUSED",
+                                                    text = if (nextAlarm.enabled) "NEXT ALARM" else "PAUSED",
                                                     fontFamily = MonoFontFamily,
                                                     color = if (nextAlarm.enabled) BoxingRed else BoxingMuted,
                                                     fontSize = 10.sp,
@@ -663,7 +653,7 @@ fun HomeScreen(
                                                 .padding(horizontal = 7.dp, vertical = 4.dp)
                                         ) {
                                             Text(
-                                                text = "${nextAlarm.sound.emoji} ${nextAlarm.sound.shortTag}",
+                                                text = nextAlarm.sound.shortTag,
                                                 fontFamily = MonoFontFamily,
                                                 color = BoxingMuted,
                                                 fontSize = 9.sp,
@@ -700,21 +690,21 @@ fun HomeScreen(
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.Bottom
                                 ) {
-                                    Column {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = nextAlarm.formattedTime,
                                             fontFamily = DisplayFontFamily,
                                             color = if (nextAlarm.enabled) BoxingWhite else BoxingMuted,
-                                            fontSize = 46.sp,
+                                            fontSize = 40.sp,
                                             fontWeight = FontWeight.Bold,
-                                            lineHeight = 48.sp
+                                            lineHeight = 44.sp
                                         )
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
-                                            text = "${nextAlarm.repeatDaysSummary} • Tap card to edit",
+                                            text = nextAlarm.repeatDaysSummary,
                                             fontFamily = BodyFontFamily,
                                             color = BoxingMuted,
                                             fontSize = 12.sp
@@ -733,7 +723,7 @@ fun HomeScreen(
                                                 .padding(horizontal = 9.dp, vertical = 4.dp)
                                         ) {
                                             Text(
-                                                text = "${if (isPushUps) "💪" else "🥊"} ${nextAlarm.punchTarget} ${nextAlarm.challengeMode.shortLabel}",
+                                                text = "${nextAlarm.punchTarget} ${nextAlarm.challengeMode.shortLabel}",
                                                 fontFamily = MonoFontFamily,
                                                 color = modeAccent,
                                                 fontSize = 10.sp,
@@ -786,7 +776,7 @@ fun HomeScreen(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = if (isPushUps) "START PUSH-UP ARENA" else "ENTER SPARRING ARENA",
+                                            text = if (isPushUps) "Try push-ups" else "Try boxing",
                                             fontFamily = DisplayFontFamily,
                                             color = Color.White,
                                             fontSize = 16.sp,
@@ -817,7 +807,7 @@ fun HomeScreen(
                                 )
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Text(
-                                    text = "NO BOUTS SCHEDULED",
+                                    text = "No alarms yet",
                                     fontFamily = DisplayFontFamily,
                                     color = BoxingWhite,
                                     fontSize = 18.sp,
@@ -826,7 +816,7 @@ fun HomeScreen(
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "Tap here or + to schedule your first punch or push-up alarm.",
+                                    text = "Set a wake-up time and choose your challenge.",
                                     fontFamily = BodyFontFamily,
                                     color = BoxingMuted,
                                     fontSize = 13.sp
@@ -836,6 +826,195 @@ fun HomeScreen(
                     }
                 }
 
+                // 5. SCHEDULED BOUTS HEADER
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Your alarms",
+                            fontFamily = DisplayFontFamily,
+                            color = BoxingWhite,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.4.sp
+                        )
+                        val armedCount = alarms.count { it.enabled }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (armedCount > 0) BoxingGreenSoft else ArenaSurfaceVariant)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = "$armedCount / ${alarms.size} ARMED",
+                                fontFamily = MonoFontFamily,
+                                color = if (armedCount > 0) BoxingGreen else BoxingMuted,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                // 6. ALARM ROWS WITH LABEL, SOUND, DUPLICATE & DELETE
+                items(alarms, key = { it.id }) { alarm ->
+                    val isPushUps = alarm.challengeMode == ChallengeMode.PUSH_UPS
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(ArenaSurface)
+                            .border(
+                                1.dp,
+                                if (alarm.enabled) {
+                                    if (isPushUps) ElectricCyan.copy(alpha = 0.35f) else BoxingCardBorder
+                                } else BoxingHairline,
+                                RoundedCornerShape(18.dp)
+                            )
+                            .clickable { onEditAlarm(alarm) }
+                            .padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 10.dp)
+                            .testTag("alarm_card_${alarm.id}"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            when {
+                                                !alarm.enabled -> BoxingSubtle
+                                                isPushUps -> ElectricCyan
+                                                else -> BoxingRed
+                                            }
+                                        )
+                                )
+                                Text(
+                                    text = alarm.displayTitle,
+                                    modifier = Modifier.weight(1f),
+                                    fontFamily = BodyFontFamily,
+                                    color = if (alarm.enabled) BoxingWhite else BoxingMuted,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${alarm.sound.emoji} ${alarm.sound.shortTag}",
+                                    fontFamily = MonoFontFamily,
+                                    color = BoxingSubtle,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(2.dp))
+
+                            Text(
+                                text = alarm.formattedTime,
+                                fontFamily = DisplayFontFamily,
+                                color = if (alarm.enabled) BoxingWhite else BoxingMuted,
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.Bold,
+                                lineHeight = 34.sp
+                            )
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(if (isPushUps) ElectricCyanSoft else ChampionshipGoldSoft)
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "${alarm.punchTarget} ${alarm.challengeMode.shortLabel}",
+                                        fontFamily = MonoFontFamily,
+                                        color = if (isPushUps) ElectricCyan else ChampionshipGold,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                if (alarm.stakeAmountCents > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(BoxingRedSoft)
+                                            .border(1.dp, BoxingRed.copy(alpha = 0.45f), RoundedCornerShape(5.dp))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "${alarm.formattedStake} STAKE",
+                                            fontFamily = MonoFontFamily,
+                                            color = BoxingRed,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            MiniWeekDots(
+                                repeatDays = alarm.repeatDays,
+                                enabled = alarm.enabled
+                            )
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Switch(
+                                checked = alarm.enabled,
+                                onCheckedChange = { onToggleAlarm(alarm) },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = if (isPushUps) ElectricCyan else BoxingRed,
+                                    uncheckedThumbColor = BoxingMuted,
+                                    uncheckedTrackColor = ArenaSurfaceVariant
+                                )
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { onDuplicateAlarm(alarm) },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ContentCopy,
+                                        contentDescription = "Duplicate Alarm",
+                                        tint = BoxingMuted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onDeleteAlarm(alarm) },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteOutline,
+                                        contentDescription = "Delete Alarm",
+                                        tint = BoxingMuted,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 // 4. MORNING MOMENTUM + REAL 7-DAY CALENDAR STRIP
                 item {
                     Column(
@@ -953,193 +1132,7 @@ fun HomeScreen(
                     }
                 }
 
-                // 5. SCHEDULED BOUTS HEADER
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "SCHEDULED BOUTS",
-                            fontFamily = DisplayFontFamily,
-                            color = BoxingWhite,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.4.sp
-                        )
-                        val armedCount = alarms.count { it.enabled }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (armedCount > 0) BoxingGreenSoft else ArenaSurfaceVariant)
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = "$armedCount / ${alarms.size} ARMED",
-                                fontFamily = MonoFontFamily,
-                                color = if (armedCount > 0) BoxingGreen else BoxingMuted,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
 
-                // 6. ALARM ROWS WITH LABEL, SOUND, DUPLICATE & DELETE
-                items(alarms, key = { it.id }) { alarm ->
-                    val isPushUps = alarm.challengeMode == ChallengeMode.PUSH_UPS
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(ArenaSurface)
-                            .border(
-                                1.dp,
-                                if (alarm.enabled) {
-                                    if (isPushUps) ElectricCyan.copy(alpha = 0.35f) else BoxingCardBorder
-                                } else BoxingHairline,
-                                RoundedCornerShape(18.dp)
-                            )
-                            .clickable { onEditAlarm(alarm) }
-                            .padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 10.dp)
-                            .testTag("alarm_card_${alarm.id}"),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            when {
-                                                !alarm.enabled -> BoxingSubtle
-                                                isPushUps -> ElectricCyan
-                                                else -> BoxingRed
-                                            }
-                                        )
-                                )
-                                Text(
-                                    text = alarm.displayTitle,
-                                    fontFamily = BodyFontFamily,
-                                    color = if (alarm.enabled) BoxingWhite else BoxingMuted,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${alarm.sound.emoji} ${alarm.sound.shortTag}",
-                                    fontFamily = MonoFontFamily,
-                                    color = BoxingSubtle,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(2.dp))
-
-                            Text(
-                                text = alarm.formattedTime,
-                                fontFamily = DisplayFontFamily,
-                                color = if (alarm.enabled) BoxingWhite else BoxingMuted,
-                                fontSize = 32.sp,
-                                fontWeight = FontWeight.Bold,
-                                lineHeight = 34.sp
-                            )
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(5.dp))
-                                        .background(if (isPushUps) ElectricCyanSoft else ChampionshipGoldSoft)
-                                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = "${alarm.punchTarget} ${alarm.challengeMode.shortLabel}",
-                                        fontFamily = MonoFontFamily,
-                                        color = if (isPushUps) ElectricCyan else ChampionshipGold,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                if (alarm.stakeAmountCents > 0) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(5.dp))
-                                            .background(BoxingRedSoft)
-                                            .border(1.dp, BoxingRed.copy(alpha = 0.45f), RoundedCornerShape(5.dp))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = "${alarm.formattedStake} STAKE",
-                                            fontFamily = MonoFontFamily,
-                                            color = BoxingRed,
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                                MiniWeekDots(
-                                    repeatDays = alarm.repeatDays,
-                                    enabled = alarm.enabled
-                                )
-                            }
-                        }
-
-                        Column(
-                            horizontalAlignment = Alignment.End,
-                            verticalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Switch(
-                                checked = alarm.enabled,
-                                onCheckedChange = { onToggleAlarm(alarm) },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = if (isPushUps) ElectricCyan else BoxingRed,
-                                    uncheckedThumbColor = BoxingMuted,
-                                    uncheckedTrackColor = ArenaSurfaceVariant
-                                )
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = { onDuplicateAlarm(alarm) },
-                                    modifier = Modifier.minimumInteractiveComponentSize()
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ContentCopy,
-                                        contentDescription = "Duplicate Alarm",
-                                        tint = BoxingMuted,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { onDeleteAlarm(alarm) },
-                                    modifier = Modifier.minimumInteractiveComponentSize()
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
-                                        contentDescription = "Delete Alarm",
-                                        tint = BoxingMuted,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
             }
 
             if (isTestSheetOpen) {
@@ -1163,6 +1156,7 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReadinessStatusStrip(
     hasCamera: Boolean,
@@ -1190,7 +1184,7 @@ private fun ReadinessStatusStrip(
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "ALL SYSTEMS ARMED • CAMERA, EXACT ALARM & ALERTS",
+                text = "Alarm permissions ready",
                 fontFamily = MonoFontFamily,
                 color = BoxingGreen,
                 fontSize = 9.sp,
@@ -1199,33 +1193,19 @@ private fun ReadinessStatusStrip(
             )
         }
     } else {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (!hasCamera) {
-                ReadinessActionChip(
-                    icon = Icons.Default.Videocam,
-                    label = "GRANT CAMERA",
-                    onClick = onFixCamera,
-                    modifier = Modifier.weight(1f)
-                )
+                ReadinessActionChip(Icons.Default.Videocam, "Allow camera", onFixCamera)
             }
             if (!hasExactAlarm) {
-                ReadinessActionChip(
-                    icon = Icons.Default.Shield,
-                    label = "EXACT ALARM",
-                    onClick = onFixExactAlarm,
-                    modifier = Modifier.weight(1f)
-                )
+                ReadinessActionChip(Icons.Default.Shield, "Exact alarms", onFixExactAlarm)
             }
             if (!hasNotifications) {
-                ReadinessActionChip(
-                    icon = Icons.Default.NotificationsActive,
-                    label = "ALERTS",
-                    onClick = onFixNotifications,
-                    modifier = Modifier.weight(1f)
-                )
+                ReadinessActionChip(Icons.Default.NotificationsActive, "Allow alerts", onFixNotifications)
             }
         }
     }

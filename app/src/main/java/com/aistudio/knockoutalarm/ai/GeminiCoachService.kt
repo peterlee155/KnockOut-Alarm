@@ -32,11 +32,13 @@ object GeminiCoachService {
         .build()
 
     private fun getApiKey(): String {
-        return try {
-            BuildConfig.GEMINI_API_KEY
-        } catch (e: Exception) {
-            ""
-        }
+        return if (BuildConfig.DEBUG) BuildConfig.GEMINI_API_KEY.trim() else ""
+    }
+
+    private fun missingConfiguration(): String = if (BuildConfig.DEBUG) {
+        "Coach is unavailable. Configure a local debug GEMINI_API_KEY in .env or the environment."
+    } else {
+        "Coach is unavailable in this build until a secure authenticated server connection is configured."
     }
 
     /**
@@ -60,11 +62,11 @@ object GeminiCoachService {
     ): String = withContext(Dispatchers.IO) {
         val apiKey = getApiKey()
         if (apiKey.isBlank() || apiKey == "MY_GEMINI_API_KEY") {
-            return@withContext "Please configure your GEMINI_API_KEY in the AI Studio Secrets panel to enable Coach Mick!"
+            return@withContext missingConfiguration()
         }
 
         val modelName = if (useProModel) "gemini-3.1-pro-preview" else "gemini-3.1-flash-lite-preview"
-        val url = "$BASE_URL/$modelName:generateContent?key=$apiKey"
+        val url = "$BASE_URL/$modelName:generateContent"
 
         try {
             val root = JSONObject()
@@ -92,22 +94,22 @@ object GeminiCoachService {
             root.put("contents", contentsArray)
 
             val body = root.toString().toRequestBody("application/json".toMediaType())
-            val request = Request.Builder().url(url).post(body).build()
+            val request = Request.Builder().url(url).header("x-goog-api-key", apiKey).post(body).build()
 
             client.newCall(request).execute().use { response ->
                 val responseStr = response.body?.string() ?: ""
                 if (!response.isSuccessful) {
-                    return@withContext "Coach is resting: ${response.code} ($responseStr)"
+                    return@withContext "Coach is unavailable (HTTP ${response.code}). Check access, model availability, and quota."
                 }
                 val json = JSONObject(responseStr)
                 val candidates = json.optJSONArray("candidates")
                 val first = candidates?.optJSONObject(0)
                 val content = first?.optJSONObject("content")
                 val parts = content?.optJSONArray("parts")
-                parts?.optJSONObject(0)?.optString("text") ?: "Keep moving, fighter!"
+                parts?.optJSONObject(0)?.optString("text")?.takeIf { it.isNotBlank() } ?: "Coach returned no text. Please try again."
             }
         } catch (e: Exception) {
-            "Error contacting coach: ${e.localizedMessage ?: e.message}"
+            "Error contacting coach. Check your connection and retry."
         }
     }
 
@@ -118,10 +120,10 @@ object GeminiCoachService {
     suspend fun getSearchGroundedInfo(query: String): String = withContext(Dispatchers.IO) {
         val apiKey = getApiKey()
         if (apiKey.isBlank() || apiKey == "MY_GEMINI_API_KEY") {
-            return@withContext "Please configure your GEMINI_API_KEY in AI Studio to use Google Search Grounding."
+            return@withContext missingConfiguration()
         }
 
-        val url = "$BASE_URL/gemini-3.5-flash:generateContent?key=$apiKey"
+        val url = "$BASE_URL/gemini-3.5-flash:generateContent"
         try {
             val root = JSONObject()
             val contentsArray = JSONArray().apply {
@@ -140,7 +142,7 @@ object GeminiCoachService {
             root.put("tools", toolsArray)
 
             val body = root.toString().toRequestBody("application/json".toMediaType())
-            val request = Request.Builder().url(url).post(body).build()
+            val request = Request.Builder().url(url).header("x-goog-api-key", apiKey).post(body).build()
 
             client.newCall(request).execute().use { response ->
                 val responseStr = response.body?.string() ?: ""
@@ -151,10 +153,10 @@ object GeminiCoachService {
                 val candidates = json.optJSONArray("candidates")
                 val first = candidates?.optJSONObject(0)
                 val parts = first?.optJSONObject("content")?.optJSONArray("parts")
-                parts?.optJSONObject(0)?.optString("text") ?: "No search results returned."
+                parts?.optJSONObject(0)?.optString("text")?.takeIf { it.isNotBlank() } ?: "No search results returned."
             }
         } catch (e: Exception) {
-            "Search error: ${e.localizedMessage ?: e.message}"
+            "Search error. Check your connection and retry."
         }
     }
 
@@ -165,7 +167,7 @@ object GeminiCoachService {
     suspend fun getScienceInsights(topic: String): String = withContext(Dispatchers.IO) {
         val apiKey = getApiKey()
         if (apiKey.isBlank() || apiKey == "MY_GEMINI_API_KEY") {
-            return@withContext "Scientific insight: Morning physical exertion triggers acute norepinephrine and cortisol elevation, clearing sleep inertia within 120 seconds."
+            return@withContext missingConfiguration()
         }
 
         val systemPrompt = "You are a Sports Science and Biomechanics Specialist. Provide peer-reviewed, physiologically rigorous insights on circadian rhythm, rapid sleep-inertia clearing via physical movement, and boxing biomechanics."
@@ -179,10 +181,10 @@ object GeminiCoachService {
     suspend fun transcribeAudio(base64AudioData: String, mimeType: String = "audio/mp3"): String = withContext(Dispatchers.IO) {
         val apiKey = getApiKey()
         if (apiKey.isBlank() || apiKey == "MY_GEMINI_API_KEY") {
-            return@withContext "Audio transcription requires GEMINI_API_KEY."
+            return@withContext missingConfiguration()
         }
 
-        val url = "$BASE_URL/gemini-3.5-transcribe:generateContent?key=$apiKey"
+        val url = "$BASE_URL/gemini-3.5-transcribe:generateContent"
         try {
             val root = JSONObject()
             val contents = JSONArray().apply {
@@ -200,17 +202,18 @@ object GeminiCoachService {
             root.put("contents", contents)
 
             val body = root.toString().toRequestBody("application/json".toMediaType())
-            val request = Request.Builder().url(url).post(body).build()
+            val request = Request.Builder().url(url).header("x-goog-api-key", apiKey).post(body).build()
 
             client.newCall(request).execute().use { response ->
                 val responseStr = response.body?.string() ?: ""
+                if (!response.isSuccessful) return@withContext "Transcription unavailable (HTTP ${response.code})."
                 val json = JSONObject(responseStr)
                 val candidates = json.optJSONArray("candidates")
                 val text = candidates?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text")
-                text ?: "Transcription complete."
+                text?.takeIf { it.isNotBlank() } ?: "No transcript returned."
             }
         } catch (e: Exception) {
-            "Transcription error: ${e.localizedMessage ?: e.message}"
+            "Transcription error. Check your connection and retry."
         }
     }
 
@@ -220,10 +223,10 @@ object GeminiCoachService {
     suspend fun generateFightSoundtrack(prompt: String): String = withContext(Dispatchers.IO) {
         val apiKey = getApiKey()
         if (apiKey.isBlank() || apiKey == "MY_GEMINI_API_KEY") {
-            return@withContext "Music generation requires GEMINI_API_KEY."
+            return@withContext missingConfiguration()
         }
 
-        val url = "$BASE_URL/lyria-3-clip-preview:generateContent?key=$apiKey"
+        val url = "$BASE_URL/lyria-3-clip-preview:generateContent"
         try {
             val root = JSONObject()
             root.put("contents", JSONArray().put(JSONObject().apply {
@@ -234,17 +237,17 @@ object GeminiCoachService {
             })
 
             val body = root.toString().toRequestBody("application/json".toMediaType())
-            val request = Request.Builder().url(url).post(body).build()
+            val request = Request.Builder().url(url).header("x-goog-api-key", apiKey).post(body).build()
 
             client.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
-                    "Soundtrack clip generated successfully! (Audio track configured)"
+                    "Audio response received. Soundtrack playback is not yet integrated."
                 } else {
-                    "Music generation queued for training session."
+                    "Soundtrack request failed (HTTP ${response.code})."
                 }
             }
         } catch (e: Exception) {
-            "Soundtrack engine ready: ${e.localizedMessage ?: e.message}"
+            "Soundtrack request failed. Check your connection and retry."
         }
     }
 }

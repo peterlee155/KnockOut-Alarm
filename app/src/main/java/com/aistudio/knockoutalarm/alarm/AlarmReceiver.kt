@@ -4,61 +4,59 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
+import android.util.Log
 import androidx.core.content.ContextCompat
-import com.example.MainActivity
+import com.aistudio.knockoutalarm.data.AlarmRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class AlarmReceiver : BroadcastReceiver() {
-
     override fun onReceive(context: Context, intent: Intent) {
-        val alarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, 0L)
-        val label = intent.getStringExtra(AlarmScheduler.EXTRA_LABEL) ?: "KnockOut Alarm"
-        val challengeMode = intent.getStringExtra(AlarmScheduler.EXTRA_CHALLENGE_MODE) ?: "PUNCHES"
-        val punchTarget = intent.getIntExtra(AlarmScheduler.EXTRA_PUNCH_TARGET, 30)
-        val difficulty = intent.getStringExtra(AlarmScheduler.EXTRA_DIFFICULTY) ?: "NORMAL"
-        val soundId = intent.getStringExtra(AlarmScheduler.EXTRA_SOUND_ID) ?: "SIREN"
-        val stakeCents = intent.getIntExtra(AlarmScheduler.EXTRA_STAKE_CENTS, 0)
-        val stakeDest = intent.getStringExtra(AlarmScheduler.EXTRA_STAKE_DEST) ?: "CHARITY"
-        val graceMinutes = intent.getIntExtra(AlarmScheduler.EXTRA_GRACE_MINUTES, 3)
-        val recheckEnabled = intent.getBooleanExtra(AlarmScheduler.EXTRA_RECHECK_ENABLED, true)
-        val comboEnabled = intent.getBooleanExtra(AlarmScheduler.EXTRA_COMBO_ENABLED, true)
+        if (intent.action != AlarmScheduler.ACTION_TRIGGER_ALARM) return
+        val appContext = context.applicationContext
+        val snapshot = AlarmIntentContract.read(intent)
+        if (snapshot.id <= 0L) return
 
-        // Acquire temporary wake lock to ensure CPU remains awake for the user to wake up
-        val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-        val wakeLock = powerManager.newWakeLock(
-            PowerManager.PARTIAL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
-            "KnockOutAlarm:AlarmWakeLock"
+        // A PARTIAL wake lock keeps the CPU alive; screen wake-up belongs to the activity.
+        val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as PowerManager
+        powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "KnockOutAlarm:AlarmWakeLock")
+            .acquire(60_000L)
+
+        AlarmRingingService.stageAlarm(snapshot)
+        val serviceIntent = AlarmIntentContract.write(
+            Intent(appContext, AlarmRingingService::class.java), snapshot
         )
-        wakeLock.acquire(10 * 60 * 1000L) // 10 minutes max safety limit
-
-        // Start foreground ringing service
-        val serviceIntent = Intent(context, AlarmRingingService::class.java).apply {
-            putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
-            putExtra(AlarmScheduler.EXTRA_LABEL, label)
-            putExtra(AlarmScheduler.EXTRA_CHALLENGE_MODE, challengeMode)
-            putExtra(AlarmScheduler.EXTRA_PUNCH_TARGET, punchTarget)
-            putExtra(AlarmScheduler.EXTRA_DIFFICULTY, difficulty)
-            putExtra(AlarmScheduler.EXTRA_SOUND_ID, soundId)
+        try {
+            ContextCompat.startForegroundService(appContext, serviceIntent)
+        } catch (e: Exception) {
+            Log.e("AlarmReceiver", "Unable to start alarm service", e)
+            // Do not silently discard a valid alarm if notification/service startup fails.
+            // Keep rescheduling the alarm even if foreground playback cannot start.
         }
-        ContextCompat.startForegroundService(context, serviceIntent)
+        // The service also posts a full-screen notification; Android may restrict this
+        // direct activity start while the app is in the background.
+        runCatching { appContext.startActivity(AlarmIntentContract.arenaIntent(appContext, snapshot)) }
 
-        // Launch full-screen fight arena activity
-        val activityIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra("route", "arena")
-            putExtra("alarm_id", alarmId)
-            putExtra("alarm_label", label)
-            putExtra("challenge_mode", challengeMode)
-            putExtra("punch_target", punchTarget)
-            putExtra("difficulty", difficulty)
-            putExtra("sound_id", soundId)
-            putExtra("stake_amount_cents", stakeCents)
-            putExtra("stake_destination", stakeDest)
-            putExtra("grace_minutes", graceMinutes)
-            putExtra("awake_recheck_enabled", recheckEnabled)
-            putExtra("combo_callouts_enabled", comboEnabled)
+        if (snapshot.id == AlarmScheduler.TEST_ALARM_ID) return
+        val result = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val repository = AlarmRepository(appContext)
+                val scheduler = AlarmScheduler(appContext)
+                val saved = repository.getAlarmById(snapshot.id)
+                if (saved?.enabled == true) {
+                    if (saved.repeatDays.isEmpty()) {
+                        repository.toggleAlarm(saved.id, false)
+                    } else {
+                        scheduler.scheduleAlarm(saved)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("AlarmReceiver", "Unable to reschedule alarm", e)
+            } finally {
+                result.finish()
+            }
         }
-        context.startActivity(activityIntent)
     }
 }

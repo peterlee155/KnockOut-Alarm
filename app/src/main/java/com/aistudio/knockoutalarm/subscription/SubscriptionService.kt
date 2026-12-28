@@ -2,6 +2,7 @@ package com.aistudio.knockoutalarm.subscription
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.BuildConfig
 import com.aistudio.knockoutalarm.model.SubscriptionTier
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,13 +18,14 @@ class SubscriptionService(context: Context) {
         context.getSharedPreferences("knockout_subscription_prefs", Context.MODE_PRIVATE)
 
     private val _tierState = MutableStateFlow(
-        if (prefs.getBoolean(PREF_IS_PRO, true)) SubscriptionTier.PRO else SubscriptionTier.FREE
+        if (BuildConfig.DEBUG && prefs.getBoolean(PREF_IS_PRO, true)) SubscriptionTier.PRO else SubscriptionTier.FREE
     )
     val tierState: StateFlow<SubscriptionTier> = _tierState.asStateFlow()
 
     fun isPro(): Boolean = _tierState.value == SubscriptionTier.PRO
 
     fun setTier(tier: SubscriptionTier) {
+        if (!BuildConfig.DEBUG) return
         _tierState.value = tier
         prefs.edit().putBoolean(PREF_IS_PRO, tier == SubscriptionTier.PRO).apply()
     }

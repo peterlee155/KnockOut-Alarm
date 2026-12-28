@@ -32,27 +32,24 @@ class AlarmRingingService : Service() {
             return START_NOT_STICKY
         }
 
-        val alarmId = intent?.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, 0L) ?: 0L
-        val alarmLabel = intent?.getStringExtra(AlarmScheduler.EXTRA_LABEL)?.takeIf { it.isNotBlank() } ?: "KnockOut Alarm"
-        val challengeModeStr = intent?.getStringExtra(AlarmScheduler.EXTRA_CHALLENGE_MODE) ?: "PUNCHES"
-        val punchTarget = intent?.getIntExtra(AlarmScheduler.EXTRA_PUNCH_TARGET, 30) ?: 30
-        val soundId = intent?.getStringExtra(AlarmScheduler.EXTRA_SOUND_ID) ?: "SIREN"
-        val challengeUnit = if (challengeModeStr == "PUSH_UPS") "push-ups" else "boxing punches"
-
-        val fullScreenIntent = Intent(this, MainActivity::class.java).apply {
-            this.flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra("route", "arena")
-            putExtra("alarm_id", alarmId)
-            putExtra("alarm_label", alarmLabel)
-            putExtra("challenge_mode", challengeModeStr)
-            putExtra("punch_target", punchTarget)
-            putExtra("sound_id", soundId)
+        if (intent == null) {
+            stopSelf()
+            return START_NOT_STICKY
         }
+        val alarm = AlarmIntentContract.read(intent)
+        if (alarm.id <= 0L) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        stageAlarm(alarm)
+        val alarmLabel = alarm.displayTitle
+        val punchTarget = alarm.punchTarget
+        val soundId = alarm.soundId
+        val challengeUnit = if (alarm.challengeMode == com.aistudio.knockoutalarm.model.ChallengeMode.PUSH_UPS) "push-ups" else "boxing punches"
+        val fullScreenIntent = AlarmIntentContract.arenaIntent(this, alarm)
         val pendingFullScreen = PendingIntent.getActivity(
             this,
-            0,
+            alarm.id.toInt(),
             fullScreenIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -80,7 +77,7 @@ class AlarmRingingService : Service() {
         }
 
         audioEngine?.startAlarm(soundId)
-        return START_STICKY
+        return START_REDELIVER_INTENT
     }
 
     fun onPunchLanded() {
@@ -96,6 +93,7 @@ class AlarmRingingService : Service() {
     }
 
     fun stopAlarmAndService() {
+        clearActiveAlarm()
         audioEngine?.stopAlarm()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -133,6 +131,13 @@ class AlarmRingingService : Service() {
         const val CHANNEL_ID = "knockout_alarm_channel"
         const val NOTIFICATION_ID = 1001
         const val ACTION_STOP = "com.aistudio.knockoutalarm.ACTION_STOP_SERVICE"
+
+        // Internal snapshot, not values supplied by other apps to exported MainActivity.
+        @Volatile var activeAlarm: com.aistudio.knockoutalarm.model.Alarm? = null
+            private set
+
+        fun stageAlarm(alarm: com.aistudio.knockoutalarm.model.Alarm) { activeAlarm = alarm }
+        fun clearActiveAlarm() { activeAlarm = null }
 
         @Volatile
         var instance: AlarmRingingService? = null

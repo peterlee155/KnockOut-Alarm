@@ -37,20 +37,10 @@ class AlarmScheduler(private val context: Context) {
 
         val triggerAtMillis = calculateNextTriggerTimeMillis(alarm)
 
-        val intent = Intent(context, AlarmReceiver::class.java).apply {
-            action = ACTION_TRIGGER_ALARM
-            putExtra(EXTRA_ALARM_ID, alarm.id)
-            putExtra(EXTRA_LABEL, alarm.displayTitle)
-            putExtra(EXTRA_CHALLENGE_MODE, alarm.challengeMode.name)
-            putExtra(EXTRA_PUNCH_TARGET, alarm.punchTarget)
-            putExtra(EXTRA_DIFFICULTY, alarm.difficulty.name)
-            putExtra(EXTRA_SOUND_ID, alarm.soundId)
-            putExtra(EXTRA_STAKE_CENTS, alarm.stakeAmountCents)
-            putExtra(EXTRA_STAKE_DEST, alarm.stakeDestination.name)
-            putExtra(EXTRA_GRACE_MINUTES, alarm.graceMinutes)
-            putExtra(EXTRA_RECHECK_ENABLED, alarm.awakeRecheckEnabled)
-            putExtra(EXTRA_COMBO_ENABLED, alarm.comboCalloutsEnabled)
-        }
+        val intent = AlarmIntentContract.write(
+            Intent(context, AlarmReceiver::class.java).apply { action = ACTION_TRIGGER_ALARM },
+            alarm
+        )
 
         val pendingIntent = PendingIntent.getBroadcast(
             context,
@@ -110,15 +100,14 @@ class AlarmScheduler(private val context: Context) {
     ) {
         val triggerAtMillis = System.currentTimeMillis() + (delaySeconds * 1000L)
 
-        val intent = Intent(context, AlarmReceiver::class.java).apply {
-            action = ACTION_TRIGGER_ALARM
-            putExtra(EXTRA_ALARM_ID, TEST_ALARM_ID)
-            putExtra(EXTRA_LABEL, "Test Alarm")
-            putExtra(EXTRA_CHALLENGE_MODE, challengeMode.name)
-            putExtra(EXTRA_PUNCH_TARGET, punchTarget)
-            putExtra(EXTRA_DIFFICULTY, "NORMAL")
-            putExtra(EXTRA_SOUND_ID, soundId)
-        }
+        val intent = AlarmIntentContract.write(
+            Intent(context, AlarmReceiver::class.java).apply { action = ACTION_TRIGGER_ALARM },
+            Alarm(
+                id = TEST_ALARM_ID, label = "Test Alarm", repeatDays = emptySet(),
+                challengeMode = challengeMode, punchTarget = punchTarget,
+                soundId = soundId, awakeRecheckEnabled = false
+            )
+        )
 
         val pendingIntent = PendingIntent.getBroadcast(
             context,
@@ -174,7 +163,7 @@ class AlarmScheduler(private val context: Context) {
         }
 
         // If time already passed today, advance by at least 1 day
-        if (target.before(now)) {
+        if (!target.after(now)) {
             target.add(Calendar.DAY_OF_YEAR, 1)
         }
 
