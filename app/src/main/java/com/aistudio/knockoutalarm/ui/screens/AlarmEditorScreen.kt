@@ -27,6 +27,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Stop
@@ -53,6 +55,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -120,6 +123,7 @@ fun AlarmEditorScreen(
     var awakeRecheckEnabled by remember { mutableStateOf(alarmToEdit.awakeRecheckEnabled) }
     var comboCalloutsEnabled by remember { mutableStateOf(alarmToEdit.comboCalloutsEnabled) }
     var previewingSoundId by remember { mutableStateOf<String?>(null) }
+    var advancedExpanded by rememberSaveable { mutableStateOf(false) }
 
     val previewEngine = remember { AlarmAudioEngine(context) }
     DisposableEffect(Unit) {
@@ -134,7 +138,7 @@ fun AlarmEditorScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = if (initialAlarm == null) "NEW BOUT ALARM" else "EDIT BOUT ALARM",
+                        text = if (initialAlarm == null) "New alarm" else "Edit alarm",
                         fontFamily = DisplayFontFamily,
                         color = BoxingWhite,
                         fontSize = 20.sp,
@@ -213,7 +217,7 @@ fun AlarmEditorScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (initialAlarm == null) "ARM BOUT ALARM" else "SAVE CHANGES",
+                        text = if (initialAlarm == null) "Save alarm" else "Save changes",
                         fontFamily = DisplayFontFamily,
                         color = Color.White,
                         fontSize = 18.sp,
@@ -434,7 +438,7 @@ fun AlarmEditorScreen(
                         .padding(18.dp)
                 ) {
                     Text(
-                        text = "BOUT LABEL",
+                        text = "Alarm name",
                         fontFamily = MonoFontFamily,
                         color = BoxingMuted,
                         fontSize = 10.sp,
@@ -599,7 +603,7 @@ fun AlarmEditorScreen(
                         .padding(18.dp)
                 ) {
                     Text(
-                        text = "CHALLENGE EXERCISE",
+                        text = "Exercise",
                         fontFamily = MonoFontFamily,
                         color = BoxingMuted,
                         fontSize = 10.sp,
@@ -873,319 +877,334 @@ fun AlarmEditorScreen(
                 }
             }
 
-            // 7. DIFFICULTY SELECTOR
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(ArenaSurface)
-                        .border(1.dp, BoxingCardBorder, RoundedCornerShape(18.dp))
-                        .padding(18.dp)
+                OutlinedButton(
+                    onClick = { advancedExpanded = !advancedExpanded },
+                    modifier = Modifier.fillMaxWidth().testTag("advanced_settings_toggle"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = BoxingWhite)
                 ) {
-                    Text(
-                        text = "DETECTION STRICTNESS",
-                        fontFamily = MonoFontFamily,
-                        color = BoxingMuted,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Difficulty.entries.forEachIndexed { idx, diff ->
-                            val isSelected = difficulty == diff
-                            val dots = idx + 1
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(56.dp)
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(if (isSelected) BoxingRedSoft else ArenaSurfaceVariant)
-                                    .border(1.dp, if (isSelected) BoxingRed else BoxingHairline, RoundedCornerShape(11.dp))
-                                    .clickable { difficulty = diff },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    for (d in 1..3) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(6.dp)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    when {
-                                                        d <= dots && isSelected -> BoxingRed
-                                                        d <= dots -> ChampionshipGold
-                                                        else -> BoxingSubtle
-                                                    }
-                                                )
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = diff.displayName.uppercase(),
-                                    fontFamily = DisplayFontFamily,
-                                    color = if (isSelected) BoxingWhite else BoxingMuted,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.8.sp
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Text(
-                        text = difficulty.description,
-                        fontFamily = BodyFontFamily,
-                        color = BoxingMuted,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp
-                    )
+                    Text(if (advancedExpanded) "Hide advanced settings" else "Advanced settings", modifier = Modifier.weight(1f), fontFamily = BodyFontFamily)
+                    Icon(if (advancedExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
                 }
             }
 
-            // 8. AUDIO & VIBRATION TOGGLES
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(ArenaSurface)
-                        .border(1.dp, BoxingCardBorder, RoundedCornerShape(18.dp))
-                        .padding(18.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("FIGHT ANNOUNCER", fontFamily = BodyFontFamily, color = BoxingWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("Vocal countdown & cues during challenge", fontFamily = BodyFontFamily, color = BoxingMuted, fontSize = 12.sp)
-                        }
-                        Switch(
-                            checked = announcerEnabled,
-                            onCheckedChange = { announcerEnabled = it },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = BoxingRed,
-                                uncheckedThumbColor = BoxingMuted,
-                                uncheckedTrackColor = ArenaSurfaceElevated
-                            )
-                        )
-                    }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), thickness = 1.dp, color = BoxingHairline)
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("HAPTIC IMPACT", fontFamily = BodyFontFamily, color = BoxingWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("Vibration feedback on each counted rep", fontFamily = BodyFontFamily, color = BoxingMuted, fontSize = 12.sp)
-                        }
-                        Switch(
-                            checked = vibrate,
-                            onCheckedChange = { vibrate = it },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = BoxingRed,
-                                uncheckedThumbColor = BoxingMuted,
-                                uncheckedTrackColor = ArenaSurfaceElevated
-                            )
-                        )
-                    }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), thickness = 1.dp, color = BoxingHairline)
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("LIVE COMBO CALLOUTS", fontFamily = BodyFontFamily, color = BoxingWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("Show 1-2 & jab rhythm prompts during boxing", fontFamily = BodyFontFamily, color = BoxingMuted, fontSize = 12.sp)
-                        }
-                        Switch(
-                            checked = comboCalloutsEnabled,
-                            onCheckedChange = { comboCalloutsEnabled = it },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = ChampionshipGold,
-                                uncheckedThumbColor = BoxingMuted,
-                                uncheckedTrackColor = ArenaSurfaceElevated
-                            )
-                        )
-                    }
-                }
-            }
-
-            // 9. ACCOUNTABILITY STAKE & 10-MIN RE-CHECK
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(ArenaSurface)
-                        .border(1.dp, if (stakeAmountCents > 0) ChampionshipGold.copy(alpha = 0.55f) else BoxingCardBorder, RoundedCornerShape(18.dp))
-                        .padding(18.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+            if (advancedExpanded) {
+                // 7. DIFFICULTY SELECTOR
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(ArenaSurface)
+                            .border(1.dp, BoxingCardBorder, RoundedCornerShape(18.dp))
+                            .padding(18.dp)
                     ) {
                         Text(
-                            text = "ACCOUNTABILITY STAKE",
+                            text = "DETECTION STRICTNESS",
                             fontFamily = MonoFontFamily,
-                            color = ChampionshipGold,
+                            color = BoxingMuted,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp
                         )
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Difficulty.entries.forEachIndexed { idx, diff ->
+                                val isSelected = difficulty == diff
+                                val dots = idx + 1
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(56.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(if (isSelected) BoxingRedSoft else ArenaSurfaceVariant)
+                                        .border(1.dp, if (isSelected) BoxingRed else BoxingHairline, RoundedCornerShape(11.dp))
+                                        .clickable { difficulty = diff },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        for (d in 1..3) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(6.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        when {
+                                                            d <= dots && isSelected -> BoxingRed
+                                                            d <= dots -> ChampionshipGold
+                                                            else -> BoxingSubtle
+                                                        }
+                                                    )
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = diff.displayName.uppercase(),
+                                        fontFamily = DisplayFontFamily,
+                                        color = if (isSelected) BoxingWhite else BoxingMuted,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.8.sp
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
                         Text(
-                            text = if (stakeAmountCents > 0) "$${stakeAmountCents / 100} PLEDGE ARMED" else "OFF",
-                            fontFamily = MonoFontFamily,
-                            color = if (stakeAmountCents > 0) BoxingRed else BoxingMuted,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
+                            text = difficulty.description,
+                            fontFamily = BodyFontFamily,
+                            color = BoxingMuted,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp
                         )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Put money on the line in your local pledge ledger if bypassed or missed. No real card is charged without connecting a payment backend.",
-                        fontFamily = BodyFontFamily,
-                        color = BoxingMuted,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    val stakeOptions = listOf(0 to "OFF", 500 to "$5", 1000 to "$10", 2000 to "$20")
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        stakeOptions.forEach { (cents, labelTxt) ->
-                            val selected = stakeAmountCents == cents
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(if (selected) ChampionshipGoldSoft else ArenaSurfaceVariant)
-                                    .border(1.dp, if (selected) ChampionshipGold else BoxingHairline, RoundedCornerShape(11.dp))
-                                    .clickable { stakeAmountCents = cents }
-                                    .testTag("stake_option_$cents"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = labelTxt,
-                                    fontFamily = DisplayFontFamily,
-                                    color = if (selected) ChampionshipGold else BoxingWhite,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-
-                    if (stakeAmountCents > 0) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text("DESTINATION", fontFamily = MonoFontFamily, color = BoxingMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StakeDestination.entries.forEach { dest ->
-                                val selected = stakeDestination == dest
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (selected) BoxingRedSoft else ArenaSurfaceVariant)
-                                        .border(1.dp, if (selected) BoxingRed else BoxingHairline, RoundedCornerShape(10.dp))
-                                        .clickable { stakeDestination = dest },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(dest.shortLabel, fontFamily = MonoFontFamily, color = if (selected) BoxingRed else BoxingWhite, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text("GRACE WINDOW BEFORE PENALTY", fontFamily = MonoFontFamily, color = BoxingMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(2, 3, 5).forEach { mins ->
-                                val selected = graceMinutes == mins
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (selected) ElectricCyanSoft else ArenaSurfaceVariant)
-                                        .border(1.dp, if (selected) ElectricCyan else BoxingHairline, RoundedCornerShape(10.dp))
-                                        .clickable { graceMinutes = mins },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text("${mins} MIN", fontFamily = MonoFontFamily, color = if (selected) ElectricCyan else BoxingWhite, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), thickness = 1.dp, color = BoxingHairline)
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("10-MIN AWAKE RE-CHECK", fontFamily = BodyFontFamily, color = BoxingWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("Confirm you stayed out of bed 10 min after winning", fontFamily = BodyFontFamily, color = BoxingMuted, fontSize = 12.sp)
-                        }
-                        Switch(
-                            checked = awakeRecheckEnabled,
-                            onCheckedChange = { awakeRecheckEnabled = it },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = ElectricCyan,
-                                uncheckedThumbColor = BoxingMuted,
-                                uncheckedTrackColor = ArenaSurfaceElevated
-                            )
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    OutlinedButton(
-                        onClick = {
-                            previewEngine.stopPreview()
-                            onOpenCalibration()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("editor_open_calibration_button"),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ElectricCyan),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("TEST 5-SEC PUNCH CALIBRATION", fontFamily = MonoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-            }
+
+                // 8. AUDIO & VIBRATION TOGGLES
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(ArenaSurface)
+                            .border(1.dp, BoxingCardBorder, RoundedCornerShape(18.dp))
+                            .padding(18.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("FIGHT ANNOUNCER", fontFamily = BodyFontFamily, color = BoxingWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text("Vocal countdown & cues during challenge", fontFamily = BodyFontFamily, color = BoxingMuted, fontSize = 12.sp)
+                            }
+                            Switch(
+                                checked = announcerEnabled,
+                                onCheckedChange = { announcerEnabled = it },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = BoxingRed,
+                                    uncheckedThumbColor = BoxingMuted,
+                                    uncheckedTrackColor = ArenaSurfaceElevated
+                                )
+                            )
+                        }
+
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), thickness = 1.dp, color = BoxingHairline)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("HAPTIC IMPACT", fontFamily = BodyFontFamily, color = BoxingWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text("Vibration feedback on each counted rep", fontFamily = BodyFontFamily, color = BoxingMuted, fontSize = 12.sp)
+                            }
+                            Switch(
+                                checked = vibrate,
+                                onCheckedChange = { vibrate = it },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = BoxingRed,
+                                    uncheckedThumbColor = BoxingMuted,
+                                    uncheckedTrackColor = ArenaSurfaceElevated
+                                )
+                            )
+                        }
+
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), thickness = 1.dp, color = BoxingHairline)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("LIVE COMBO CALLOUTS", fontFamily = BodyFontFamily, color = BoxingWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text("Show 1-2 & jab rhythm prompts during boxing", fontFamily = BodyFontFamily, color = BoxingMuted, fontSize = 12.sp)
+                            }
+                            Switch(
+                                checked = comboCalloutsEnabled,
+                                onCheckedChange = { comboCalloutsEnabled = it },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = ChampionshipGold,
+                                    uncheckedThumbColor = BoxingMuted,
+                                    uncheckedTrackColor = ArenaSurfaceElevated
+                                )
+                            )
+                        }
+                    }
+                }
+
+                // 9. ACCOUNTABILITY STAKE & 10-MIN RE-CHECK
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(ArenaSurface)
+                            .border(1.dp, if (stakeAmountCents > 0) ChampionshipGold.copy(alpha = 0.55f) else BoxingCardBorder, RoundedCornerShape(18.dp))
+                            .padding(18.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Accountability stake",
+                                fontFamily = MonoFontFamily,
+                                color = ChampionshipGold,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp
+                            )
+                            Text(
+                                text = if (stakeAmountCents > 0) "$${stakeAmountCents / 100} PLEDGE ARMED" else "OFF",
+                                fontFamily = MonoFontFamily,
+                                color = if (stakeAmountCents > 0) BoxingRed else BoxingMuted,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Put money on the line in your local pledge ledger if bypassed or missed. No real card is charged without connecting a payment backend.",
+                            fontFamily = BodyFontFamily,
+                            color = BoxingMuted,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        val stakeOptions = listOf(0 to "OFF", 500 to "$5", 1000 to "$10", 2000 to "$20")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            stakeOptions.forEach { (cents, labelTxt) ->
+                                val selected = stakeAmountCents == cents
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(if (selected) ChampionshipGoldSoft else ArenaSurfaceVariant)
+                                        .border(1.dp, if (selected) ChampionshipGold else BoxingHairline, RoundedCornerShape(11.dp))
+                                        .clickable { stakeAmountCents = cents }
+                                        .testTag("stake_option_$cents"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = labelTxt,
+                                        fontFamily = DisplayFontFamily,
+                                        color = if (selected) ChampionshipGold else BoxingWhite,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+
+                        if (stakeAmountCents > 0) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text("DESTINATION", fontFamily = MonoFontFamily, color = BoxingMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                StakeDestination.entries.forEach { dest ->
+                                    val selected = stakeDestination == dest
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (selected) BoxingRedSoft else ArenaSurfaceVariant)
+                                            .border(1.dp, if (selected) BoxingRed else BoxingHairline, RoundedCornerShape(10.dp))
+                                            .clickable { stakeDestination = dest },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(dest.shortLabel, fontFamily = MonoFontFamily, color = if (selected) BoxingRed else BoxingWhite, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text("GRACE WINDOW BEFORE PENALTY", fontFamily = MonoFontFamily, color = BoxingMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(2, 3, 5).forEach { mins ->
+                                    val selected = graceMinutes == mins
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (selected) ElectricCyanSoft else ArenaSurfaceVariant)
+                                            .border(1.dp, if (selected) ElectricCyan else BoxingHairline, RoundedCornerShape(10.dp))
+                                            .clickable { graceMinutes = mins },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("${mins} MIN", fontFamily = MonoFontFamily, color = if (selected) ElectricCyan else BoxingWhite, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), thickness = 1.dp, color = BoxingHairline)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("10-MIN AWAKE RE-CHECK", fontFamily = BodyFontFamily, color = BoxingWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text("Confirm you stayed out of bed 10 min after winning", fontFamily = BodyFontFamily, color = BoxingMuted, fontSize = 12.sp)
+                            }
+                            Switch(
+                                checked = awakeRecheckEnabled,
+                                onCheckedChange = { awakeRecheckEnabled = it },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = ElectricCyan,
+                                    uncheckedThumbColor = BoxingMuted,
+                                    uncheckedTrackColor = ArenaSurfaceElevated
+                                )
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        OutlinedButton(
+                            onClick = {
+                                previewEngine.stopPreview()
+                                onOpenCalibration()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("editor_open_calibration_button"),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = ElectricCyan),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("TEST 5-SEC PUNCH CALIBRATION", fontFamily = MonoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+            } // Advanced settings
 
             if (initialAlarm != null) {
                 item {
